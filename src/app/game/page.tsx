@@ -183,8 +183,15 @@ export default function GamePage() {
           <span className={styles.headerCrown}>♟</span>
         </div>
         <div className={styles.headerRight}>
-          <Link href="/tutorial" className={`btn btn-ghost ${styles.backBtn}`} id="btn-header-tutorial">
-            🎓 Tutorial
+          <Link
+            href="/tutorial"
+            className={`btn btn-ghost ${styles.backBtn} ${styles.tutorialLink}`}
+            id="btn-header-tutorial"
+            title="Tutorial"
+            aria-label="Tutorial"
+          >
+            <span>🎓</span>
+            <span className={styles.tutorialLabel}>Tutorial</span>
           </Link>
           <button
             id="btn-sound-toggle"
