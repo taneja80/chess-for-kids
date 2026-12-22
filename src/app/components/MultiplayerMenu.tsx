@@ -14,19 +14,42 @@ export default function MultiplayerMenu() {
   } = useGameStore();
 
   const [joinCode, setJoinCode] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleCreate = async () => {
-    await createMultiplayerRoom();
+    setError(null);
+    setIsCreating(true);
+    try {
+      const code = await createMultiplayerRoom();
+      if (!code) {
+        setError('Could not create room. Please try again later.');
+      }
+    } catch {
+      setError('Could not create room. Please try again later.');
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!joinCode.trim()) return;
+    setError(null);
     setIsJoining(true);
-    await joinMultiplayerRoom(joinCode.trim());
-    setIsJoining(false);
-    setJoinCode('');
+    try {
+      const ok = await joinMultiplayerRoom(joinCode.trim());
+      if (ok) {
+        setJoinCode('');
+      } else {
+        setError('Could not join room. Check the code and try again.');
+      }
+    } catch {
+      setError('Could not join room. Check your connection and try again.');
+    } finally {
+      setIsJoining(false);
+    }
   };
 
   if (isMultiplayer && roomId) {
@@ -51,8 +74,13 @@ export default function MultiplayerMenu() {
       <h3 className={styles.title}>🌐 Play with a Friend</h3>
       
       <div className={styles.actions}>
-        <button className={`btn btn-gold ${styles.createBtn}`} onClick={handleCreate} data-testid="create-room-btn">
-          🪄 Create New Room
+        <button
+          className={`btn btn-gold ${styles.createBtn}`}
+          onClick={handleCreate}
+          disabled={isCreating}
+          data-testid="create-room-btn"
+        >
+          {isCreating ? 'Creating...' : '🪄 Create New Room'}
         </button>
         
         <div className={styles.divider}>
@@ -63,7 +91,7 @@ export default function MultiplayerMenu() {
           <input
             type="text"
             className={styles.input}
-            placeholder="Enter Room Code"
+            placeholder="Room code"
             value={joinCode}
             onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
             maxLength={6}
@@ -78,6 +106,10 @@ export default function MultiplayerMenu() {
             {isJoining ? '...' : 'Join'}
           </button>
         </form>
+
+        {error && (
+          <p className={styles.errorText} role="alert">{error}</p>
+        )}
       </div>
     </div>
   );

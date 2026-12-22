@@ -25,7 +25,15 @@ export default function GameControls() {
     timeSpellsRemaining, mode,
   } = useGameStore();
 
-  const canTakeback = moveHistory.length >= 2 && !aiThinking && phase === 'playing' && !isMultiplayer;
+  const canTakeback =
+    moveHistory.length >= 2 &&
+    !aiThinking &&
+    phase === 'playing' &&
+    !isMultiplayer &&
+    mode !== 'opening' &&
+    mode !== 'puzzle';
+  const showColorPicker =
+    !isMultiplayer && mode !== 'puzzle' && mode !== 'endgame' && mode !== 'opening';
 
   return (
     <div className={styles.controls}>
@@ -63,28 +71,30 @@ export default function GameControls() {
       </div>
       )}
 
-      {/* Color picker */}
-      <div className={styles.section}>
-        <h3 className={styles.sectionTitle}>🎨 Play As</h3>
-        <div className={styles.colorPicker}>
-          <button
-            id="play-as-white"
-            className={[styles.colorBtn, playerColor === 'w' ? styles.colorBtnActive : ''].join(' ')}
-            onClick={() => setPlayerColor('w')}
-            aria-pressed={playerColor === 'w'}
-          >
-            ♔ White
-          </button>
-          <button
-            id="play-as-black"
-            className={[styles.colorBtn, playerColor === 'b' ? styles.colorBtnActive : ''].join(' ')}
-            onClick={() => setPlayerColor('b')}
-            aria-pressed={playerColor === 'b'}
-          >
-            ♚ Black
-          </button>
+      {/* Color picker (hidden in multiplayer and fixed-color training modes) */}
+      {showColorPicker && (
+        <div className={styles.section}>
+          <h3 className={styles.sectionTitle}>🎨 Play As</h3>
+          <div className={styles.colorPicker}>
+            <button
+              id="play-as-white"
+              className={[styles.colorBtn, playerColor === 'w' ? styles.colorBtnActive : ''].join(' ')}
+              onClick={() => setPlayerColor('w')}
+              aria-pressed={playerColor === 'w'}
+            >
+              ♔ White
+            </button>
+            <button
+              id="play-as-black"
+              className={[styles.colorBtn, playerColor === 'b' ? styles.colorBtnActive : ''].join(' ')}
+              onClick={() => setPlayerColor('b')}
+              aria-pressed={playerColor === 'b'}
+            >
+              ♚ Black
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Action buttons */}
       <div className={styles.section}>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Chess, Square, Move } from 'chess.js';
 import styles from './TutorialBoard.module.css';
 
@@ -37,6 +37,14 @@ export default function TutorialBoard({ quest, onSuccess }: TutorialBoardProps) 
   // Since parent keys this component with quest.id, state resets automatically on lesson change
   const [chess] = useState(() => new Chess(quest.fen));
   const [fen, setFen] = useState(() => chess.fen());
+  void fen; // triggers re-render after in-place chess.js updates
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    };
+  }, []);
   
   // Selection state (only used in move_piece mode)
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
@@ -52,11 +60,11 @@ export default function TutorialBoard({ quest, onSuccess }: TutorialBoardProps) 
   // Handle successful completion
   const handleSuccess = useCallback(() => {
     setQuestSuccess(true);
+    if (successTimerRef.current) clearTimeout(successTimerRef.current);
     // Slight delay before unlocking to let the success animation play
-    const timer = setTimeout(() => {
+    successTimerRef.current = setTimeout(() => {
       onSuccess();
     }, 1500);
-    return () => clearTimeout(timer);
   }, [onSuccess]);
 
   // Click Sequence Mode (Board lesson)
@@ -141,6 +149,21 @@ export default function TutorialBoard({ quest, onSuccess }: TutorialBoardProps) 
 
               if (nextProgress === quest.targets.length) {
                 handleSuccess();
+              } else {
+                // Keep side-to-move as White for multi-step tutorial quests.
+                if (chess.inCheck()) {
+                  chess.undo();
+                  setProgressIndex(progressIndex);
+                  setFen(chess.fen());
+                  setLastMove(null);
+                  setWizardHint(`⚠️ Careful, don't put the King in check yet — capture ${quest.targets[nextProgress].toUpperCase()} after a safe move!`);
+                } else {
+                  const parts = chess.fen().split(' ');
+                  parts[1] = 'w';
+                  parts[3] = '-';
+                  chess.load(parts.join(' '));
+                  setFen(chess.fen());
+                }
               }
             } else {
               // If they made a move that didn't capture/visit the target
@@ -148,8 +171,18 @@ export default function TutorialBoard({ quest, onSuccess }: TutorialBoardProps) 
               if (quest.id === 'pawn' && progressIndex === 1 && square === 'c8') {
                 setProgressIndex(2);
                 handleSuccess();
+              } else if (chess.inCheck()) {
+                chess.undo();
+                setFen(chess.fen());
+                setLastMove(null);
+                setWizardHint(`🤔 Nice check, but try targeting ${expectedTarget.toUpperCase()} next!`);
               } else {
-                // If it's a random move, alert them
+                // Keep turn as White so the kid can continue aiming for the target.
+                const parts = chess.fen().split(' ');
+                parts[1] = 'w';
+                parts[3] = '-';
+                chess.load(parts.join(' '));
+                setFen(chess.fen());
                 setWizardHint(`🤔 Good move, but try targeting the piece on ${expectedTarget.toUpperCase()} next!`);
               }
             }
@@ -204,8 +237,7 @@ export default function TutorialBoard({ quest, onSuccess }: TutorialBoardProps) 
       </div>
 
       <div className={styles.boardContainer}>
-        {/* We key the grid container by fen to trigger re-renders & animations when FEN changes */}
-        <div className={styles.board} key={fen}>
+        <div className={styles.board}>
           {RANKS.map((rank, ri) =>
             FILES.map((file, fi) => {
               const square = `${file}${rank}` as Square;

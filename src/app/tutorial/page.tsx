@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import styles from './page.module.css';
 import TutorialBoard, { QuestConfig } from '../components/TutorialBoard';
@@ -114,9 +114,9 @@ Don't rush the Queen into battle on move 2! Beginners often attack with her too 
     quest: {
       id: 'queen',
       mode: 'move_piece',
-      fen: 'k7/3p4/8/8/3Q4/8/6p1/7K w - - 0 1',
-      instruction: 'The Warrior Queen is ready! Capture the pawn on D8 first, then on G7!',
-      targets: ['d8', 'g7'],
+      fen: '7k/3p4/8/8/3Q2p1/8/8/K7 w - - 0 1',
+      instruction: 'The Warrior Queen is ready! Capture the pawn on D7 straight ahead, then glide diagonally to capture G4!',
+      targets: ['d7', 'g4'],
     },
   },
   {
@@ -146,9 +146,9 @@ The Rook has a famous teamwork move with the King called **castling** — a dedi
     quest: {
       id: 'rook',
       mode: 'move_piece',
-      fen: '4k2p/p7/8/8/8/8/8/R6K w - - 0 1',
-      instruction: 'A castle on wheels! Capture the pawn on A8 first, then turn right and capture H8!',
-      targets: ['a8', 'h8'],
+      fen: '4k3/p6p/8/8/8/8/8/R6K w - - 0 1',
+      instruction: 'A castle on wheels! Slide up to capture the pawn on A7 first, then turn right and capture H7!',
+      targets: ['a7', 'h7'],
     },
   },
   {
@@ -397,9 +397,9 @@ When a Pawn advances, it can attack TWO pieces with its diagonal capture squares
     quest: {
       id: 'fork',
       mode: 'move_piece',
-      fen: '4k3/8/3r4/8/4N3/8/8/4K3 w - - 0 1',
-      instruction: 'Royal Fork incoming! Hop your Knight from E4 to C5 — attacking the King AND the Rook at once!',
-      targets: ['c5'],
+      fen: '2r1k3/8/8/8/4N3/8/8/4K3 w - - 0 1',
+      instruction: 'Royal Fork incoming! Hop your Knight from E4 to D6 — attacking the King (E8) AND the Rook (C8) at the same time!',
+      targets: ['d6'],
     },
   },
   {
@@ -436,9 +436,9 @@ Don't line up your King and Queen on the same file, rank, or diagonal with no pi
     quest: {
       id: 'pin',
       mode: 'move_piece',
-      fen: '4k3/8/3n4/8/8/8/8/B3K3 w - - 0 1',
-      instruction: 'Pin the Knight against the King! Slide your Bishop from A1 to E5 — the Knight will be frozen!',
-      targets: ['e5'],
+      fen: '4k3/3n4/8/8/8/8/8/4KB2 w - - 0 1',
+      instruction: 'Pin the Knight against the King! Slide your Bishop from F1 to B5 — the Knight on D7 will be frozen!',
+      targets: ['b5'],
     },
   },
   {
@@ -538,23 +538,48 @@ Lesson: don't be careless when you're winning. Always leave the enemy King at le
     quest: {
       id: 'check',
       mode: 'move_piece',
-      fen: '7k/5Q2/8/8/3B4/8/8/6K1 w - - 0 1',
-      instruction: 'Deliver the final blow! Move your Queen to G7 to deliver checkmate!',
+      fen: '7k/5Q2/5K2/8/8/8/8/8 w - - 0 1',
+      instruction: 'Deliver the final blow! Move your Queen to G7 — protected by your King on F6 — for checkmate!',
       targets: ['g7'],
     },
   },
 ];
 
+const TUTORIAL_STORAGE_KEY = 'chess_kids_tutorial_done';
+
 export default function TutorialPage() {
   const [currentLesson, setCurrentLesson] = useState(0);
   const [completedLessons, setCompletedLessons] = useState<Set<number>>(new Set());
 
+  // Restore completed tutorial lessons from localStorage on client mount.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(TUTORIAL_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setCompletedLessons(new Set(parsed.filter((n): n is number => typeof n === 'number')));
+        }
+      }
+    } catch {
+      /* ignore corrupt storage */
+    }
+  }, []);
+
   const lesson = LESSONS[currentLesson];
 
   const handleQuestSuccess = () => {
-    const newCompleted = new Set(completedLessons);
-    newCompleted.add(currentLesson);
-    setCompletedLessons(newCompleted);
+    setCompletedLessons((prev) => {
+      const next = new Set(prev);
+      next.add(currentLesson);
+      try {
+        localStorage.setItem(TUTORIAL_STORAGE_KEY, JSON.stringify(Array.from(next)));
+      } catch {
+        /* ignore quota errors */
+      }
+      return next;
+    });
   };
 
   const goNext = () => {
@@ -571,13 +596,95 @@ export default function TutorialPage() {
 
   const allDone = completedLessons.size === LESSONS.length;
 
-  // Parse **bold** markdown
-  const renderContent = (text: string) => {
-    const parts = text.split(/\*\*(.*?)\*\*/g);
-    return parts.map((part, i) =>
-      i % 2 === 1
-        ? <strong key={i} style={{ color: '#fbbf24' }}>{part}</strong>
-        : <React.Fragment key={i}>{part}</React.Fragment>
+  // Parse inline **bold** and *italic* markdown cleanly without raw HTML injection.
+  const renderInline = (text: string): React.ReactNode[] => {
+    const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+    return tokens.map((tok, i) => {
+      if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+        return <strong key={i} style={{ color: '#fbbf24' }}>{tok.slice(2, -2)}</strong>;
+      }
+      if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
+        return <em key={i}>{tok.slice(1, -1)}</em>;
+      }
+      return <React.Fragment key={i}>{tok}</React.Fragment>;
+    });
+  };
+
+  // Render a paragraph block, supporting markdown tables, bullet lists, and line breaks.
+  const renderBlock = (block: string, blockIdx: number) => {
+    const lines = block.split('\n').map((l) => l.trimEnd());
+    const tableLines = lines.filter((l) => l.trim().startsWith('|'));
+
+    if (tableLines.length >= 2) {
+      const parseCells = (row: string) =>
+        row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      const nonTablePrefix = lines.filter((l) => !l.trim().startsWith('|') && l.trim() !== '');
+      const header = parseCells(tableLines[0]);
+      const dataRows = tableLines.slice(1).filter((r) => !/^\|[\s\-:|]+\|$/.test(r.trim())).map(parseCells);
+      return (
+        <div key={blockIdx} className={styles.lessonBlock}>
+          {nonTablePrefix.map((line, i) => (
+            <p key={i} className={styles.lessonPara}>{renderInline(line)}</p>
+          ))}
+          <table className={styles.lessonTable}>
+            <thead>
+              <tr>
+                {header.map((cell, ci) => (
+                  <th key={ci}>{renderInline(cell)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {dataRows.map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci}>{renderInline(cell)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    const bulletIndices = lines
+      .map((l, idx) => (l.trim().startsWith('- ') ? idx : -1))
+      .filter((idx) => idx !== -1);
+
+    if (bulletIndices.length > 0) {
+      const prefix = lines.slice(0, bulletIndices[0]).filter((l) => l.trim() !== '');
+      const items = lines.filter((l) => l.trim().startsWith('- ')).map((l) => l.trim().slice(2));
+      const suffix = lines
+        .slice(bulletIndices[bulletIndices.length - 1] + 1)
+        .filter((l) => l.trim() !== '' && !l.trim().startsWith('- '));
+
+      return (
+        <div key={blockIdx} className={styles.lessonBlock}>
+          {prefix.map((line, i) => (
+            <p key={`p-${i}`} className={styles.lessonPara}>{renderInline(line)}</p>
+          ))}
+          <ul className={styles.lessonListItems}>
+            {items.map((item, i) => (
+              <li key={i}>{renderInline(item)}</li>
+            ))}
+          </ul>
+          {suffix.map((line, i) => (
+            <p key={`s-${i}`} className={styles.lessonPara}>{renderInline(line)}</p>
+          ))}
+        </div>
+      );
+    }
+
+    return (
+      <p key={blockIdx} className={styles.lessonPara}>
+        {lines.map((line, li) => (
+          <React.Fragment key={li}>
+            {li > 0 && <br />}
+            {renderInline(line)}
+          </React.Fragment>
+        ))}
+      </p>
     );
   };
 
@@ -585,8 +692,8 @@ export default function TutorialPage() {
     <div className={styles.page}>
       {/* Header */}
       <header className={styles.header}>
-        <Link href="/">
-          <button className={`btn btn-ghost ${styles.backBtn}`}>← Home</button>
+        <Link href="/" className={`btn btn-ghost ${styles.backBtn}`}>
+          ← Home
         </Link>
         <h1 className={styles.title}>🎓 Chess Tutorial</h1>
         <div className={styles.progressText}>
@@ -635,11 +742,7 @@ export default function TutorialPage() {
 
             {/* Lesson text */}
             <div className={styles.lessonBody}>
-              {lesson.content.split('\n\n').map((para, i) => (
-                <p key={i} className={styles.lessonPara}>
-                  {renderContent(para)}
-                </p>
-              ))}
+              {lesson.content.split('\n\n').map((para, i) => renderBlock(para, i))}
             </div>
 
             {/* Interactive Chess Board Mini-Quest */}
@@ -674,10 +777,8 @@ export default function TutorialPage() {
                   Next →
                 </button>
               ) : (
-                <Link href="/game">
-                  <button id="btn-start-game" className="btn btn-gold">
-                    ⚔️ Play Now!
-                  </button>
+                <Link href="/game" id="btn-start-game" className="btn btn-gold">
+                  ⚔️ Play Now!
                 </Link>
               )}
             </div>
@@ -691,8 +792,8 @@ export default function TutorialPage() {
                 <h3 className={styles.allDoneTitle}>You&apos;ve completed all lessons!</h3>
                 <p className={styles.allDoneDesc}>You&apos;re ready for battle. Go challenge the Wizard AI!</p>
               </div>
-              <Link href="/game">
-                <button id="btn-done-play" className="btn btn-gold">⚔️ Play!</button>
+              <Link href="/game" id="btn-done-play" className="btn btn-gold">
+                ⚔️ Play!
               </Link>
             </div>
           )}

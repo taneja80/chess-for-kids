@@ -10,14 +10,23 @@ const DIFFICULTY_SETTINGS: Record<Difficulty, { depth: number; skillLevel: numbe
 };
 
 let stockfishWorker: Worker | null = null;
+let workerTerminated = false;
+let activeHandler: ((e: MessageEvent) => void) | null = null;
+let activeTimeout: ReturnType<typeof setTimeout> | null = null;
 
 export function initStockfish(): Promise<Worker> {
+  workerTerminated = false;
   return new Promise((resolve, reject) => {
     try {
       const worker = new Worker('/stockfish.js');
       worker.postMessage('uci');
       worker.onmessage = (e) => {
         if (e.data === 'uciok') {
+          if (workerTerminated) {
+            worker.terminate();
+            reject(new Error('Stockfish terminated before ready'));
+            return;
+          }
           stockfishWorker = worker;
           resolve(worker);
         }
@@ -54,35 +63,54 @@ export function getStockfishMove(
     const settings = DIFFICULTY_SETTINGS[difficulty];
     const worker = stockfishWorker;
 
+    // Cancel any previous in-flight search so listeners never overlap
+    if (activeHandler) {
+      worker.removeEventListener('message', activeHandler);
+      activeHandler = null;
+    }
+    if (activeTimeout) {
+      clearTimeout(activeTimeout);
+      activeTimeout = null;
+    }
+    worker.postMessage('stop');
+
     let resolved = false;
     const handler = (e: MessageEvent) => {
       const line: string = e.data;
-      if (line.startsWith('bestmove')) {
+      if (typeof line === 'string' && line.startsWith('bestmove')) {
         if (!resolved) {
           resolved = true;
           worker.removeEventListener('message', handler);
+          if (activeHandler === handler) activeHandler = null;
+          if (activeTimeout) {
+            clearTimeout(activeTimeout);
+            activeTimeout = null;
+          }
           const parts = line.split(' ');
           resolve(parts[1]);
         }
       }
     };
 
+    activeHandler = handler;
     worker.addEventListener('message', handler);
-    worker.postMessage('ucinewgame');
     worker.postMessage(`setoption name Skill Level value ${settings.skillLevel}`);
     worker.postMessage(`position fen ${fen}`);
     worker.postMessage(`go depth ${settings.depth} movetime ${settings.moveTime}`);
 
     // Timeout safety
-    setTimeout(() => {
+    activeTimeout = setTimeout(() => {
       if (!resolved) {
         resolved = true;
         worker.removeEventListener('message', handler);
+        if (activeHandler === handler) activeHandler = null;
+        activeTimeout = null;
         const chess = new Chess(fen);
         const moves = chess.moves({ verbose: true });
         if (moves.length > 0) {
           const m = moves[Math.floor(Math.random() * moves.length)];
-          resolve(`${m.from}${m.to}`);
+          const promotion = m.promotion ? m.promotion : '';
+          resolve(`${m.from}${m.to}${promotion}`);
         } else {
           reject(new Error('Timeout and no moves'));
         }
@@ -92,7 +120,16 @@ export function getStockfishMove(
 }
 
 export function terminateStockfish() {
+  workerTerminated = true;
+  if (activeTimeout) {
+    clearTimeout(activeTimeout);
+    activeTimeout = null;
+  }
   if (stockfishWorker) {
+    if (activeHandler) {
+      stockfishWorker.removeEventListener('message', activeHandler);
+      activeHandler = null;
+    }
     stockfishWorker.terminate();
     stockfishWorker = null;
   }

@@ -20,6 +20,7 @@ export default function PuzzleControls({ onBackToMap }: PuzzleControlsProps) {
     activePuzzleId,
     puzzleSolved,
     puzzleHintsUsed,
+    lastPuzzleReward,
     resetActivePuzzle,
     exitPuzzleMode,
     usePuzzleHint,
@@ -72,7 +73,11 @@ export default function PuzzleControls({ onBackToMap }: PuzzleControlsProps) {
           <div className={styles.victoryEmoji}>🏆</div>
           <h4 className={styles.victoryTitle}>Quest Solved!</h4>
           <p className={styles.victoryDesc}>Fantastic! You found the correct combination.</p>
-          <div className={styles.rewardBadge}>🪙 +{puzzle.reward} Gold awarded!</div>
+          <div className={styles.rewardBadge}>
+            {lastPuzzleReward > 0
+              ? `🪙 +${lastPuzzleReward} Gold awarded!`
+              : '✅ Solved! (Reward already claimed)'}
+          </div>
 
           <div className={styles.victoryActions}>
             {nextPuzzle ? (

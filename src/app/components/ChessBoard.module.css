@@ -36,7 +36,7 @@
 .boardContainer {
   position: relative;
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow:
     0 0 0 4px #3d2870,
     0 0 0 8px #1a0f2e,
@@ -50,9 +50,15 @@
   grid-template-rows: repeat(8, 1fr);
   width: min(72vmin, 540px);
   height: min(72vmin, 540px);
+  border-radius: 10px;
   /* Prevent the browser from interpreting drags as page-scroll / pinch-zoom */
   touch-action: none;
 }
+
+.board > :nth-child(1) { border-top-left-radius: 10px; }
+.board > :nth-child(8) { border-top-right-radius: 10px; }
+.board > :nth-child(57) { border-bottom-left-radius: 10px; }
+.board > :nth-child(64) { border-bottom-right-radius: 10px; }
 
 /* ── Squares ─────────────────────────────────── */
 .square {
@@ -283,6 +289,7 @@
 .aiOverlay {
   position: absolute;
   inset: 0;
+  border-radius: 10px;
   background: rgba(26, 15, 46, 0.45);
   backdrop-filter: blur(1px);
   display: flex;

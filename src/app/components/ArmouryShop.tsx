@@ -372,12 +372,13 @@ export default function ArmouryShop() {
                 onClick={() => isUnlocked && equipAvatar(avatar.id)}
               >
                 <div
-                  className={styles.wizardPreview}
+                  className={styles.avatarPreview}
                   style={{
                     boxShadow: `0 0 20px ${avatar.color}40`,
+                    borderColor: avatar.color,
                   }}
                 >
-                  <span className={styles.wizardEmoji}>{avatar.emoji}</span>
+                  <span className={styles.avatarEmoji}>{avatar.emoji}</span>
                 </div>
 
                 <div className={styles.cardDetails}>

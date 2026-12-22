@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef, useCallback, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useGameStore } from '../../lib/gameStore';
+import { OPENINGS } from '../../lib/openings';
 import { Square } from 'chess.js';
 import { initStockfish, getStockfishMove, terminateStockfish } from '../../lib/stockfish';
 import { initSound, isMuted, setMuted, unlock } from '../../lib/sounds';
@@ -35,7 +37,7 @@ export default function GamePage() {
   const {
     chess, fen, phase, mode, playerColor,
     aiThinking, difficulty,
-    setAiThinking, makeMove, newGame,
+    setAiThinking, newGame,
     setWizardMessage,
     moveHistory,
     loadSavedData,
@@ -124,21 +126,30 @@ export default function GamePage() {
     if (!chess || chess.isGameOver()) return;
     if (chess.turn() === playerColor) return; // it's the player's turn
 
+    const startVersion = useGameStore.getState().gameVersion;
     setAiThinking(true);
 
     try {
       const move = await getStockfishMove(chess.fen(), difficulty);
+      const latest = useGameStore.getState();
+      if (latest.gameVersion !== startVersion || latest.phase !== 'playing') {
+        return; // game was reset or switched while Stockfish was thinking
+      }
       // Parse 'e2e4' or 'e7e8q' format
       const from = move.slice(0, 2);
       const to   = move.slice(2, 4);
       const promo = move.length === 5 ? move[4] : undefined;
-      makeMove(from as Square, to as Square, promo);
+      latest.makeMove(from as Square, to as Square, promo);
     } catch {
-      setWizardMessage('The Wizard had trouble thinking. It\'s your turn!', 'warning');
+      if (useGameStore.getState().gameVersion === startVersion) {
+        setWizardMessage('The Wizard had trouble thinking. It\'s your turn!', 'warning');
+      }
     } finally {
-      setAiThinking(false);
+      if (useGameStore.getState().gameVersion === startVersion) {
+        setAiThinking(false);
+      }
     }
-  }, [chess, playerColor, difficulty, setAiThinking, makeMove, setWizardMessage]);
+  }, [chess, playerColor, difficulty, setAiThinking, setWizardMessage]);
 
   // Watch for turn changes to trigger AI (vs-ai and endgame drills both use AI).
   // Opening mode plays scripted book moves directly inside `makeMove` so no AI here.
@@ -172,6 +183,9 @@ export default function GamePage() {
           <span className={styles.headerCrown}>♟</span>
         </div>
         <div className={styles.headerRight}>
+          <Link href="/tutorial" className={`btn btn-ghost ${styles.backBtn}`} id="btn-header-tutorial">
+            🎓 Tutorial
+          </Link>
           <button
             id="btn-sound-toggle"
             type="button"
@@ -283,18 +297,25 @@ export default function GamePage() {
                   </button>
                 </div>
               )}
-              {mode === 'opening' && activeOpeningId && (
-                <div className={styles.openingIndicator}>
-                  📚 Opening Lesson — Step {openingStep + 1}: Play the suggested move!
-                  <button
-                    type="button"
-                    className={styles.exitDrillBtn}
-                    onClick={() => { exitOpeningMode(); setActiveTab('openings'); }}
-                  >
-                    Exit Lesson
-                  </button>
-                </div>
-              )}
+              {mode === 'opening' && activeOpeningId && (() => {
+                const opening = OPENINGS.find(o => o.id === activeOpeningId);
+                const totalSteps = opening?.steps.length ?? 0;
+                const isDone = totalSteps > 0 && openingStep >= totalSteps;
+                return (
+                  <div className={styles.openingIndicator}>
+                    {isDone
+                      ? `📚 ${opening?.name ?? 'Opening'} Complete! 🎉`
+                      : `📚 Opening Lesson — Step ${openingStep + 1}${totalSteps ? `/${totalSteps}` : ''}: Play the suggested move!`}
+                    <button
+                      type="button"
+                      className={styles.exitDrillBtn}
+                      onClick={() => { exitOpeningMode(); setActiveTab('openings'); }}
+                    >
+                      Exit Lesson
+                    </button>
+                  </div>
+                );
+              })()}
               <ChessBoard />
             </div>
 

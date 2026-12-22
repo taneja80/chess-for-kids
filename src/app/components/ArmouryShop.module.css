@@ -223,6 +223,15 @@
   margin: 0 0 0.35rem 0;
 }
 
+.coachName {
+  font-family: var(--font-display, 'Cinzel', serif);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0 0 0.4rem 0;
+}
+
 .cardDesc {
   font-family: var(--font-body, 'Nunito', sans-serif);
   font-size: 0.8rem;
