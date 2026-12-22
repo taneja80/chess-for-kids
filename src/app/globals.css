@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=MedievalSharp&family=Cinzel:wght@400;600;700;900&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600;700&display=swap');
-
 /* =========================================================
    CSS DESIGN TOKENS - MEDIEVAL THEME
    ========================================================= */
@@ -28,11 +26,11 @@
   --sq-check: rgba(200, 30, 30, 0.55);
   --sq-highlight: rgba(100, 160, 255, 0.5);
 
-  /* Fonts */
-  --font-title: 'Cinzel', serif;
-  --font-display: 'Cinzel', serif;
-  --font-body: 'Crimson Pro', serif;
-  --font-ui: 'Inter', sans-serif;
+  /* Fonts (self-hosted via next/font/google in layout.tsx) */
+  --font-title: var(--font-cinzel), 'Cinzel', serif;
+  --font-display: var(--font-cinzel), 'Cinzel', serif;
+  --font-body: var(--font-crimson), 'Crimson Pro', serif;
+  --font-ui: var(--font-inter), 'Inter', sans-serif;
   --clr-bg-card: #231640;
 
   /* Borders & shadows */

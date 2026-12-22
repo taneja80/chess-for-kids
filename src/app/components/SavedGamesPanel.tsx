@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import styles from './SavedGamesPanel.module.css';
 
@@ -25,7 +26,17 @@ interface SavedGamesPanelProps {
 }
 
 export default function SavedGamesPanel({ onResume }: SavedGamesPanelProps) {
-  const { savedGames, loadSavedGame, deleteSavedGame, saveCurrentGame, playerProfile, moveHistory, phase } = useGameStore();
+  const { savedGames, loadSavedGame, deleteSavedGame, saveCurrentGame, playerProfile, moveHistory, phase } = useGameStore(
+    useShallow((s) => ({
+      savedGames: s.savedGames,
+      loadSavedGame: s.loadSavedGame,
+      deleteSavedGame: s.deleteSavedGame,
+      saveCurrentGame: s.saveCurrentGame,
+      playerProfile: s.playerProfile,
+      moveHistory: s.moveHistory,
+      phase: s.phase,
+    }))
+  );
   const [nameInput, setNameInput] = useState('');
 
   const canSave = moveHistory.length > 0 && phase !== 'home';

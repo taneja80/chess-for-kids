@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { PUZZLES } from '../../lib/gameData';
 import { getDailyPuzzleId, getTodayDateStr } from '../../lib/daily';
@@ -23,7 +24,15 @@ export default function QuestMap({ onAttemptQuest }: QuestMapProps) {
     dailyStreak,
     dailyBestStreak,
     lastDailyDate,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      puzzleProgress: s.puzzleProgress,
+      startPuzzle: s.startPuzzle,
+      dailyStreak: s.dailyStreak,
+      dailyBestStreak: s.dailyBestStreak,
+      lastDailyDate: s.lastDailyDate,
+    }))
+  );
   const [selectedQuest, setSelectedQuest] = useState<typeof PUZZLES[0] | null>(null);
 
   const today = getTodayDateStr();

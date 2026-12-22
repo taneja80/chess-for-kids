@@ -1,10 +1,6 @@
-'use client';
-
-import React, { useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useGameStore } from '../lib/gameStore';
-import PlayerProfile from './components/PlayerProfile';
+import { HomePlayButton, HomeProfileSection } from './components/HomeActions';
 import styles from './page.module.css';
 
 const FEATURES = [
@@ -50,20 +46,6 @@ const PIECES = [
 ];
 
 export default function HomePage() {
-  const { newGame, setPhase, loadSavedData } = useGameStore();
-  const router = useRouter();
-
-  // Restore profile + saved games on mount so the home screen reflects them.
-  useEffect(() => {
-    loadSavedData();
-  }, [loadSavedData]);
-
-  const handlePlay = () => {
-    newGame();
-    setPhase('playing');
-    router.push('/game');
-  };
-
   return (
     <div className={styles.page}>
       {/* ── Hero Section ────────────────────── */}
@@ -98,13 +80,12 @@ export default function HomePage() {
           </p>
 
           <div className={styles.heroCta}>
-            <button
+            <HomePlayButton
               id="btn-play-now"
               className={`btn btn-gold ${styles.heroBtn}`}
-              onClick={handlePlay}
             >
               ⚔️ Play Now!
-            </button>
+            </HomePlayButton>
             <Link href="/tutorial" id="btn-learn" className={`btn btn-primary ${styles.heroBtn}`}>
               🎓 Learn First
             </Link>
@@ -112,7 +93,7 @@ export default function HomePage() {
 
           {/* Profile card (create or welcome-back) */}
           <div className={styles.profileSlot}>
-            <PlayerProfile />
+            <HomeProfileSection />
           </div>
 
           {/* Mini piece showcase */}
@@ -171,13 +152,12 @@ export default function HomePage() {
           <p className={styles.finalCtaDesc}>
             The chessboard awaits. Will you become the next Grand Master?
           </p>
-          <button
+          <HomePlayButton
             id="btn-start-playing"
             className={`btn btn-gold ${styles.finalCtaBtn}`}
-            onClick={handlePlay}
           >
             ♟️ Start Playing Now
-          </button>
+          </HomePlayButton>
         </div>
       </section>
 

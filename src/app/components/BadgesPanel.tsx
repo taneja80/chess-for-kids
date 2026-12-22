@@ -5,7 +5,7 @@ import { useGameStore } from '../../lib/gameStore';
 import styles from './BadgesPanel.module.css';
 
 export default function BadgesPanel() {
-  const { badges } = useGameStore();
+  const badges = useGameStore((s) => s.badges);
   const [expanded, setExpanded] = useState(false);
 
   const earned = badges.filter(b => b.earned);

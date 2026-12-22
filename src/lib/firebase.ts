@@ -1,12 +1,6 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, Auth } from 'firebase/auth';
-import { getFirestore, Firestore } from 'firebase/firestore';
-import { getDatabase, Database } from 'firebase/database';
+import type { Auth } from 'firebase/auth';
+import type { Database } from 'firebase/database';
 
-// =================================================================
-// IMPORTANT: Replace these values with your own Firebase project config
-// from https://console.firebase.google.com
-// =================================================================
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyPlaceholder",
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "placeholder.firebaseapp.com",
@@ -17,13 +11,53 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:123456789:web:placeholder",
 };
 
-// Initialize app (safe on server and client)
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+export interface MultiplayerFirebase {
+  auth: Auth;
+  rtdb: Database;
+  signInAnonymously: typeof import('firebase/auth').signInAnonymously;
+  ref: typeof import('firebase/database').ref;
+  set: typeof import('firebase/database').set;
+  get: typeof import('firebase/database').get;
+  update: typeof import('firebase/database').update;
+  onValue: typeof import('firebase/database').onValue;
+  off: typeof import('firebase/database').off;
+}
 
-// Only initialize services on the client to prevent SSR build errors
-// if environment variables are missing or malformed.
-export const auth = typeof window !== 'undefined' ? getAuth(app) : null as unknown as Auth;
-export const db = typeof window !== 'undefined' ? getFirestore(app) : null as unknown as Firestore;
-export const rtdb = typeof window !== 'undefined' ? getDatabase(app) : null as unknown as Database;
+let cachedPromise: Promise<MultiplayerFirebase> | null = null;
 
-export default app;
+/**
+ * Lazily loads only the Firebase modules needed for online multiplayer
+ * (app, auth, and Realtime Database — Firestore is intentionally excluded).
+ * Keeps `/` and solo `/game` completely free of Firebase SDK bloat.
+ */
+export function getMultiplayerFirebase(): Promise<MultiplayerFirebase> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Firebase multiplayer is client-only'));
+  }
+  if (!cachedPromise) {
+    cachedPromise = Promise.all([
+      import('firebase/app'),
+      import('firebase/auth'),
+      import('firebase/database'),
+    ]).then(([appMod, authMod, dbMod]) => {
+      const app = appMod.getApps().length
+        ? appMod.getApp()
+        : appMod.initializeApp(firebaseConfig);
+      return {
+        auth: authMod.getAuth(app),
+        rtdb: dbMod.getDatabase(app),
+        signInAnonymously: authMod.signInAnonymously,
+        ref: dbMod.ref,
+        set: dbMod.set,
+        get: dbMod.get,
+        update: dbMod.update,
+        onValue: dbMod.onValue,
+        off: dbMod.off,
+      };
+    });
+    cachedPromise.catch(() => {
+      cachedPromise = null;
+    });
+  }
+  return cachedPromise;
+}

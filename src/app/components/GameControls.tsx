@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { Difficulty } from '../../lib/stockfish';
 import MultiplayerMenu from './MultiplayerMenu';
@@ -23,7 +24,34 @@ export default function GameControls() {
     chess,
     showHeatmap, toggleHeatmap,
     timeSpellsRemaining, mode,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      difficulty: s.difficulty,
+      setDifficulty: s.setDifficulty,
+      playerColor: s.playerColor,
+      setPlayerColor: s.setPlayerColor,
+      moveHistory: s.moveHistory,
+      takeback: s.takeback,
+      newGame: s.newGame,
+      aiThinking: s.aiThinking,
+      phase: s.phase,
+      goldCoins: s.goldCoins,
+      isMultiplayer: s.isMultiplayer,
+      chess: s.chess,
+      showHeatmap: s.showHeatmap,
+      toggleHeatmap: s.toggleHeatmap,
+      timeSpellsRemaining: s.timeSpellsRemaining,
+      mode: s.mode,
+    }))
+  );
+
+  const handleSelectColor = (c: 'w' | 'b') => {
+    if (playerColor === c) return;
+    setPlayerColor(c);
+    if (moveHistory.length > 0) {
+      newGame();
+    }
+  };
 
   const canTakeback =
     moveHistory.length >= 2 &&
@@ -79,7 +107,7 @@ export default function GameControls() {
             <button
               id="play-as-white"
               className={[styles.colorBtn, playerColor === 'w' ? styles.colorBtnActive : ''].join(' ')}
-              onClick={() => setPlayerColor('w')}
+              onClick={() => handleSelectColor('w')}
               aria-pressed={playerColor === 'w'}
             >
               ♔ White
@@ -87,7 +115,7 @@ export default function GameControls() {
             <button
               id="play-as-black"
               className={[styles.colorBtn, playerColor === 'b' ? styles.colorBtnActive : ''].join(' ')}
-              onClick={() => setPlayerColor('b')}
+              onClick={() => handleSelectColor('b')}
               aria-pressed={playerColor === 'b'}
             >
               ♚ Black
