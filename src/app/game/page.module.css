@@ -406,11 +406,28 @@
   margin-top: 0.5rem;
 }
 
-/* ── Responsive ──────────────────────────── */
-@media (max-width: 1080px) {
+/* ── Responsive: iPad Landscape (3-col above the fold) ── */
+@media (min-width: 960px) and (max-width: 1180px) {
+  .main {
+    gap: 0.85rem;
+    padding: 0.7rem 0.75rem 1rem;
+  }
+  .leftPanel,
+  .rightPanel {
+    width: 224px;
+    gap: 0.65rem;
+  }
+  .boardArea {
+    padding: 0 0.25rem;
+  }
+}
+
+/* ── Responsive: iPad Portrait & narrow screens ──────── */
+@media (max-width: 959px) {
   .leftPanel,
   .rightPanel {
     width: 100%;
+    max-width: 720px;
     flex-direction: row;
     flex-wrap: wrap;
   }
@@ -422,7 +439,7 @@
   .main {
     flex-direction: column;
     align-items: center;
-    padding: 1rem;
+    padding: 0.9rem 1rem;
   }
 }
 
@@ -621,7 +638,15 @@
   .iconBtn, .soundBtn { width: 30px; height: 30px; font-size: 0.82rem; }
   .statusStrip { font-size: 0.74rem; padding: 0.35rem 0.75rem; }
 
-  .tabNavbar { gap: 0.4rem; padding: 0.4rem 0.5rem; justify-content: flex-start; }
+  .tabNavbar {
+    gap: 0.4rem;
+    padding: 0.4rem 0.5rem;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+  .tabNavbar::-webkit-scrollbar {
+    display: none;
+  }
   .tabNavBtn, .tabNavActive { font-size: 0.7rem; padding: 0.35rem 0.7rem; }
 
   .main { padding: 0.5rem; gap: 0.75rem; }

@@ -46,7 +46,7 @@ export default function AcademyHub({ onEnterArena }: AcademyHubProps) {
     { id: 'learn', num: '1', icon: '🎓', label: 'Learn Pieces', sub: `${tutorialDone}/${TOTAL_TUTORIAL_LESSONS} done` },
     { id: 'quests', num: '2', icon: '🗺️', label: 'Tactical Quests', sub: 'Daily 2× gold' },
     { id: 'endgame', num: '3', icon: '🛡️', label: 'Checkmate Drills', sub: '4 patterns' },
-    { id: 'openings', num: '4', icon: '📚', label: 'Opening Plays', sub: '5 classics' },
+    { id: 'openings', num: '4', icon: '📚', label: 'Opening Plays', sub: '10 White & Black' },
   ];
 
   return (

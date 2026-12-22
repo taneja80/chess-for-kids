@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { OPENINGS } from '../../lib/openings';
+import { BOSSES } from '../../lib/bosses';
 import { Square } from 'chess.js';
 import { getStockfishMove, terminateStockfish } from '../../lib/stockfish';
 import { initSound, isMuted, setMuted, unlock } from '../../lib/sounds';
@@ -21,8 +22,30 @@ import styles from './page.module.css';
 const AcademyHub = dynamic(() => import('../components/AcademyHub'), { ssr: false });
 const ArmouryShop = dynamic(() => import('../components/ArmouryShop'), { ssr: false });
 const HallOfFame = dynamic(() => import('../components/HallOfFame'), { ssr: false });
-const SavedGamesPanel = dynamic(() => import('../components/SavedGamesPanel'), { ssr: false });
-const MultiplayerMenu = dynamic(() => import('../components/MultiplayerMenu'), { ssr: false });
+const ModalLoadingPlaceholder = () => (
+  <div
+    style={{
+      minHeight: '220px',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      color: 'rgba(226, 213, 248, 0.72)',
+      fontFamily: "var(--font-display, 'Cinzel', serif)",
+      fontSize: '0.9rem',
+    }}
+  >
+    🔮 Summoning…
+  </div>
+);
+
+const SavedGamesPanel = dynamic(() => import('../components/SavedGamesPanel'), {
+  ssr: false,
+  loading: ModalLoadingPlaceholder,
+});
+const MultiplayerMenu = dynamic(() => import('../components/MultiplayerMenu'), {
+  ssr: false,
+  loading: ModalLoadingPlaceholder,
+});
 const CoachReplay = dynamic(() => import('../components/CoachReplay'), { ssr: false });
 const PiecePromotion = dynamic(() => import('../components/PiecePromotion'), { ssr: false });
 const TimeSpellModal = dynamic(() => import('../components/TimeSpellModal'), { ssr: false });
@@ -325,7 +348,7 @@ export default function GamePage() {
                   <div className={styles.openingIndicator}>
                     {isDone
                       ? `📚 ${opening?.name ?? 'Opening'} Complete! 🎉`
-                      : `📚 Opening Lesson — Step ${openingStep + 1}${totalSteps ? `/${totalSteps}` : ''}: Play the suggested move!`}
+                      : `📚 ${opening?.name ?? 'Opening'} (${opening?.side === 'b' ? 'Black' : 'White'}) — Step ${openingStep + 1}${totalSteps ? `/${totalSteps}` : ''}`}
                     <button
                       type="button"
                       className={styles.exitDrillBtn}
@@ -473,9 +496,8 @@ export default function GamePage() {
             {suggestedDifficulty && mode === 'vs-ai' && (() => {
               const order = ['squire', 'knight', 'bishop', 'king'] as const;
               const isStepUp = order.indexOf(suggestedDifficulty) > order.indexOf(difficulty);
-              const labels = {
-                squire: 'Squire', knight: 'Knight', bishop: 'Bishop', king: 'King',
-              };
+              const curBoss = BOSSES[difficulty];
+              const nextBoss = BOSSES[suggestedDifficulty];
               return (
                 <div className={styles.suggestion} data-direction={isStepUp ? 'up' : 'down'}>
                   <div className={styles.suggestionHead}>
@@ -483,8 +505,8 @@ export default function GamePage() {
                   </div>
                   <p className={styles.suggestionText}>
                     {isStepUp
-                      ? `You've crushed the ${labels[difficulty]} 3 times in a row. Ready to face the ${labels[suggestedDifficulty]}?`
-                      : `The ${labels[difficulty]} is tough today. Practice at ${labels[suggestedDifficulty]} level — you'll be back stronger!`}
+                      ? `You've defeated ${curBoss.name} 3 times in a row! Ready to challenge ${nextBoss.emoji} ${nextBoss.name}?`
+                      : `${curBoss.name} is tough today. Practice against ${nextBoss.emoji} ${nextBoss.name} — you'll be back stronger!`}
                   </p>
                   <div className={styles.suggestionBtns}>
                     <button
@@ -493,7 +515,7 @@ export default function GamePage() {
                       className={`btn btn-gold ${styles.suggestionAccept}`}
                       onClick={acceptSuggestedDifficulty}
                     >
-                      {isStepUp ? `⚔️ Face the ${labels[suggestedDifficulty]}` : `🛡️ Try ${labels[suggestedDifficulty]}`}
+                      {isStepUp ? `⚔️ Face ${nextBoss.name}` : `🛡️ Play ${nextBoss.name}`}
                     </button>
                     <button
                       type="button"
