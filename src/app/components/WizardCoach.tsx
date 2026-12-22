@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { KNIGHT_AVATARS } from './ArmouryShop';
@@ -14,7 +14,22 @@ const SKIN_CONFIGS: Record<string, { label: string; emoji: string; color: string
 };
 
 export default function WizardCoach() {
-  const { wizardMessage, wizardEmotion, resetWizard, currentSkin, currentAvatar, playerProfile } = useGameStore(
+  const {
+    wizardMessage,
+    wizardEmotion,
+    resetWizard,
+    currentSkin,
+    currentAvatar,
+    playerProfile,
+    mode,
+    phase,
+    isMultiplayer,
+    aiThinking,
+    chess,
+    playerColor,
+    hintLoading,
+    requestHint,
+  } = useGameStore(
     useShallow((s) => ({
       wizardMessage: s.wizardMessage,
       wizardEmotion: s.wizardEmotion,
@@ -22,32 +37,16 @@ export default function WizardCoach() {
       currentSkin: s.currentSkin,
       currentAvatar: s.currentAvatar,
       playerProfile: s.playerProfile,
+      mode: s.mode,
+      phase: s.phase,
+      isMultiplayer: s.isMultiplayer,
+      aiThinking: s.aiThinking,
+      chess: s.chess,
+      playerColor: s.playerColor,
+      hintLoading: s.hintLoading,
+      requestHint: s.requestHint,
     }))
   );
-  const [visible, setVisible] = useState(false);
-  const [displayMsg, setDisplayMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (wizardMessage) {
-      const run = () => {
-        setDisplayMsg(wizardMessage);
-        setVisible(true);
-      };
-      const tick = setTimeout(run, 0);
-      let resetTimer: ReturnType<typeof setTimeout> | null = null;
-
-      const timer = setTimeout(() => {
-        setVisible(false);
-        resetTimer = setTimeout(resetWizard, 400);
-      }, 5000);
-
-      return () => {
-        clearTimeout(tick);
-        clearTimeout(timer);
-        if (resetTimer) clearTimeout(resetTimer);
-      };
-    }
-  }, [wizardMessage, resetWizard]);
 
   const skin = SKIN_CONFIGS[currentSkin || 'classic'] || SKIN_CONFIGS.classic;
   const avatar = KNIGHT_AVATARS.find(a => a.id === (currentAvatar || 'squire')) || KNIGHT_AVATARS[0];
@@ -55,19 +54,27 @@ export default function WizardCoach() {
   const getEmotionConfig = () => {
     switch (wizardEmotion) {
       case 'happy':
-        return { emoji: `😊${skin.emoji}`, label: skin.label, color: '#4ade80' };
+        return { label: skin.label, color: '#4ade80' };
       case 'excited':
-        return { emoji: `🤩${skin.emoji}`, label: skin.label, color: '#fbbf24' };
+        return { label: skin.label, color: '#fbbf24' };
       case 'warning':
-        return { emoji: `⚠️${skin.emoji}`, label: skin.label, color: '#f87171' };
+        return { label: skin.label, color: '#f87171' };
       case 'sad':
-        return { emoji: `😔${skin.emoji}`, label: skin.label, color: '#94a3b8' };
+        return { label: skin.label, color: '#94a3b8' };
       default:
-        return { emoji: skin.emoji, label: skin.label, color: skin.color };
+        return { label: skin.label, color: skin.color };
     }
   };
 
   const cfg = getEmotionConfig();
+  const showHintBtn = !isMultiplayer && (mode === 'vs-ai' || mode === 'endgame');
+  const canRequestHint =
+    showHintBtn &&
+    phase === 'playing' &&
+    !aiThinking &&
+    !hintLoading &&
+    chess.turn() === playerColor &&
+    !chess.isGameOver();
 
   return (
     <div className={styles.wizardContainer}>
@@ -83,50 +90,60 @@ export default function WizardCoach() {
       </div>
 
       <div className={styles.coachRow}>
-      {/* Wizard avatar - always visible */}
-      <div className={styles.avatarWrapper}>
-        <div
-          className={[styles.avatar, wizardEmotion !== 'idle' ? styles.avatarActive : ''].join(' ')}
-          style={{ '--wizard-color': cfg.color } as React.CSSProperties}
-        >
-          <span className={styles.avatarEmoji}>{skin.emoji}</span>
-          {wizardEmotion !== 'idle' && (
-            <span className={styles.emotionBadge}>
-              {wizardEmotion === 'excited' ? '✨' :
-               wizardEmotion === 'warning' ? '⚠️' :
-               wizardEmotion === 'happy' ? '😊' :
-               wizardEmotion === 'sad' ? '😔' : ''}
-            </span>
-          )}
-        </div>
-        <span className={styles.wizardName}>{cfg.label}</span>
-      </div>
-
-      {/* Speech bubble */}
-      {visible && displayMsg && (
-        <div
-          className={[styles.bubble, styles.bubbleIn].join(' ')}
-          style={{ borderColor: cfg.color }}
-        >
-          <div className={styles.bubbleArrow} style={{ borderRightColor: cfg.color }} />
-          <p className={styles.bubbleText}>{displayMsg}</p>
-          <button
-            className={styles.dismissBtn}
-            onClick={() => { setVisible(false); resetWizard(); }}
-            aria-label="Dismiss message"
+        {/* Wizard avatar */}
+        <div className={styles.avatarWrapper}>
+          <div
+            className={[styles.avatar, wizardEmotion !== 'idle' ? styles.avatarActive : ''].join(' ')}
+            style={{ '--wizard-color': cfg.color } as React.CSSProperties}
           >
-            ✕
-          </button>
+            <span className={styles.avatarEmoji}>{skin.emoji}</span>
+            {wizardEmotion !== 'idle' && (
+              <span className={styles.emotionBadge}>
+                {wizardEmotion === 'excited' ? '✨' :
+                 wizardEmotion === 'warning' ? '⚠️' :
+                 wizardEmotion === 'happy' ? '😊' :
+                 wizardEmotion === 'sad' ? '😔' : ''}
+              </span>
+            )}
+          </div>
+          <span className={styles.wizardName}>{cfg.label}</span>
         </div>
-      )}
 
-      {/* Idle hint when no message */}
-      {!visible && (
-        <div className={styles.idleHint}>
-          <p>Tap a piece to see valid moves!</p>
-        </div>
-      )}
+        {/* Persistent speech bubble (stays visible until next tip or user clicks ✕) */}
+        {wizardMessage ? (
+          <div
+            className={[styles.bubble, styles.bubbleIn].join(' ')}
+            style={{ borderColor: cfg.color }}
+          >
+            <div className={styles.bubbleArrow} style={{ borderRightColor: cfg.color }} />
+            <p className={styles.bubbleText}>{wizardMessage}</p>
+            <button
+              className={styles.dismissBtn}
+              onClick={resetWizard}
+              aria-label="Dismiss message"
+            >
+              ✕
+            </button>
+          </div>
+        ) : (
+          <div className={styles.idleHint}>
+            <p>Tap or drag a piece to move — or ask Merlin for a hint!</p>
+          </div>
+        )}
       </div>
+
+      {showHintBtn && (
+        <button
+          id="btn-ask-hint"
+          type="button"
+          className={styles.hintBtn}
+          onClick={requestHint}
+          disabled={!canRequestHint}
+          title="Draw a golden arrow showing Merlin's recommended move"
+        >
+          {hintLoading ? '🔮 Thinking…' : '💡 Ask Merlin (Hint)'}
+        </button>
+      )}
     </div>
   );
 }

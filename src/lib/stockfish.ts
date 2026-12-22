@@ -2,12 +2,16 @@ import { Chess } from 'chess.js';
 
 export type Difficulty = 'squire' | 'knight' | 'bishop' | 'king';
 
+// Smoothed progression curve calibrated for 10–11 year old beginners climbing to advanced play.
 const DIFFICULTY_SETTINGS: Record<Difficulty, { depth: number; skillLevel: number; moveTime: number }> = {
-  squire: { depth: 1, skillLevel: 0, moveTime: 100 },
-  knight: { depth: 3, skillLevel: 5, moveTime: 500 },
-  bishop: { depth: 6, skillLevel: 10, moveTime: 1000 },
-  king:   { depth: 12, skillLevel: 20, moveTime: 2000 },
+  squire: { depth: 1,  skillLevel: 0,  moveTime: 100 },  // ~300–400 Elo (random legal moves)
+  knight: { depth: 2,  skillLevel: 1,  moveTime: 300 },  // ~750 Elo (friendly tactical mistakes)
+  bishop: { depth: 5,  skillLevel: 6,  moveTime: 700 },  // ~1250 Elo (solid intermediate)
+  king:   { depth: 12, skillLevel: 18, moveTime: 1600 }, // ~2100+ Elo (fierce final boss)
 };
+
+// Merlin's Hint engine runs stronger than beginner AI so hints never recommend blunders.
+const HINT_SETTINGS = { depth: 6, skillLevel: 20, moveTime: 400 };
 
 let stockfishWorker: Worker | null = null;
 let initPromise: Promise<Worker> | null = null;
@@ -113,29 +117,49 @@ function randomLegalMove(fen: string): string {
   return `${m.from}${m.to}${promotion}`;
 }
 
-export async function getStockfishMove(
+const PIECE_VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+const CENTER_SQUARES = new Set(['d4', 'd5', 'e4', 'e5']);
+
+/** Fast heuristic hint fallback if Stockfish WASM cannot load or times out. */
+function heuristicHintMove(fen: string): string {
+  const chess = new Chess(fen);
+  const moves = chess.moves({ verbose: true });
+  if (moves.length === 0) throw new Error('No moves available');
+
+  const format = (m: (typeof moves)[number]) => `${m.from}${m.to}${m.promotion || ''}`;
+
+  // 1. Immediate checkmate
+  const mate = moves.find((m) => m.san.endsWith('#'));
+  if (mate) return format(mate);
+
+  // 2. Highest-value capture
+  const captures = moves
+    .filter((m) => m.captured)
+    .sort((a, b) => (PIECE_VALUES[b.captured ?? ''] ?? 0) - (PIECE_VALUES[a.captured ?? ''] ?? 0));
+  if (captures.length > 0) return format(captures[0]);
+
+  // 3. Castling
+  const castle = moves.find((m) => m.flags.includes('k') || m.flags.includes('q'));
+  if (castle) return format(castle);
+
+  // 4. Center pawn or minor piece development
+  const centerOrDev = moves.find(
+    (m) =>
+      CENTER_SQUARES.has(m.to) ||
+      ((m.piece === 'n' || m.piece === 'b') && (m.from[1] === '1' || m.from[1] === '8'))
+  );
+  if (centerOrDev) return format(centerOrDev);
+
+  // 5. Fallback random legal move
+  return format(moves[Math.floor(Math.random() * moves.length)]);
+}
+
+function runWorkerSearch(
+  worker: Worker,
   fen: string,
-  difficulty: Difficulty
+  settings: { depth: number; skillLevel: number; moveTime: number },
+  fallback: () => string
 ): Promise<string> {
-  // Squire plays casual random moves so beginners never face an intimidating engine.
-  if (difficulty === 'squire') {
-    await new Promise((r) => setTimeout(r, 500));
-    return randomLegalMove(fen);
-  }
-
-  // Lazy-init the engine only when a Knight+ AI move is actually requested.
-  let worker = stockfishWorker;
-  if (!worker) {
-    try {
-      worker = await initStockfish();
-    } catch {
-      await new Promise((r) => setTimeout(r, 500));
-      return randomLegalMove(fen);
-    }
-  }
-
-  const settings = DIFFICULTY_SETTINGS[difficulty];
-
   return new Promise((resolve, reject) => {
     // Cancel any previous in-flight search so listeners never overlap.
     if (activeHandler) {
@@ -172,7 +196,6 @@ export async function getStockfishMove(
     worker.postMessage(`position fen ${fen}`);
     worker.postMessage(`go depth ${settings.depth} movetime ${settings.moveTime}`);
 
-    // Timeout safety
     activeTimeout = setTimeout(() => {
       if (!resolved) {
         resolved = true;
@@ -180,13 +203,54 @@ export async function getStockfishMove(
         if (activeHandler === handler) activeHandler = null;
         activeTimeout = null;
         try {
-          resolve(randomLegalMove(fen));
+          resolve(fallback());
         } catch (err) {
           reject(err);
         }
       }
     }, settings.moveTime + 2000);
   });
+}
+
+export async function getStockfishMove(
+  fen: string,
+  difficulty: Difficulty
+): Promise<string> {
+  // Squire plays casual random moves so beginners never face an intimidating engine.
+  if (difficulty === 'squire') {
+    await new Promise((r) => setTimeout(r, 450));
+    return randomLegalMove(fen);
+  }
+
+  let worker = stockfishWorker;
+  if (!worker) {
+    try {
+      worker = await initStockfish();
+    } catch {
+      await new Promise((r) => setTimeout(r, 450));
+      return randomLegalMove(fen);
+    }
+  }
+
+  return runWorkerSearch(worker, fen, DIFFICULTY_SETTINGS[difficulty], () => randomLegalMove(fen));
+}
+
+/** Ask Merlin for a strong, kid-safe suggested move using Stockfish depth 6 (or smart heuristic fallback). */
+export async function getHintMove(fen: string): Promise<string> {
+  let worker = stockfishWorker;
+  if (!worker) {
+    try {
+      worker = await initStockfish();
+    } catch {
+      return heuristicHintMove(fen);
+    }
+  }
+
+  try {
+    return await runWorkerSearch(worker, fen, HINT_SETTINGS, () => heuristicHintMove(fen));
+  } catch {
+    return heuristicHintMove(fen);
+  }
 }
 
 export function terminateStockfish() {

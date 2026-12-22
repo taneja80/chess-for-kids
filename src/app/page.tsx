@@ -71,7 +71,7 @@ export default function HomePage() {
 
           <h1 className={styles.heroTitle}>
             <span className={styles.titleLine1}>Chess</span>
-            <span className={styles.titleLine2}>for Kids</span>
+            <span className={styles.titleLine2}>Kingdom</span>
           </h1>
 
           <p className={styles.heroSubtitle}>
@@ -163,7 +163,7 @@ export default function HomePage() {
 
       {/* ── Footer ──────────────────────────── */}
       <footer className={styles.footer}>
-        <p>♟ Chess for Kids — Medieval Chess Academy © 2026</p>
+        <p>♟ Chess Kingdom — Medieval Chess Academy © 2026</p>
       </footer>
     </div>
   );
