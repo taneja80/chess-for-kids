@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { OPENINGS } from '../../lib/openings';
 import { BOSSES } from '../../lib/bosses';
-import { Square } from 'chess.js';
+import { Move, Square } from 'chess.js';
 import { getStockfishMove, terminateStockfish } from '../../lib/stockfish';
 import { initSound, isMuted, setMuted, unlock } from '../../lib/sounds';
 import { generateShareCard, downloadShareCard, copyShareCardToClipboard } from '../../lib/shareCard';
@@ -78,6 +78,7 @@ export default function GamePage() {
     dismissSuggestion,
     recentBadgeToast,
     clearRecentBadgeToast,
+    showCastlingHint,
   } = useGameStore(
     useShallow((s) => ({
       chess: s.chess,
@@ -105,6 +106,7 @@ export default function GamePage() {
       dismissSuggestion: s.dismissSuggestion,
       recentBadgeToast: s.recentBadgeToast,
       clearRecentBadgeToast: s.clearRecentBadgeToast,
+      showCastlingHint: s.showCastlingHint,
     }))
   );
 
@@ -214,6 +216,15 @@ export default function GamePage() {
       return () => clearTimeout(timer);
     }
   }, [fen, phase, mode, chess, playerColor, aiThinking, triggerAiMove, pendingTimeSpell]);
+
+  const canCastleNow = useMemo(() => {
+    if (phase !== 'playing' || aiThinking) return false;
+    if (mode !== 'vs-ai' && mode !== 'vs-friend') return false;
+    if (chess.turn() !== playerColor || chess.isGameOver()) return false;
+    const moves = chess.moves({ verbose: true }) as Move[];
+    return moves.some((m) => m.flags.includes('k') || m.flags.includes('q'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fen, mode, phase, playerColor, aiThinking, chess]);
 
   const isGameOver = phase === 'gameover';
 
@@ -370,6 +381,20 @@ export default function GamePage() {
                 </span>
                 <span className={styles.statusDivider}>·</span>
                 <span className={styles.statusMoves}>Moves: <strong>{moveHistory.length}</strong></span>
+                {canCastleNow && (
+                  <>
+                    <span className={styles.statusDivider}>·</span>
+                    <button
+                      id="btn-castling-hint"
+                      type="button"
+                      className={styles.castleHintChip}
+                      onClick={showCastlingHint}
+                      title="Show how to castle your King"
+                    >
+                      🏰 Castle Ready
+                    </button>
+                  </>
+                )}
                 {isMultiplayer && roomId && (
                   <>
                     <span className={styles.statusDivider}>·</span>

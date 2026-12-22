@@ -150,6 +150,28 @@
   animation: popIn 0.15s ease-out;
 }
 
+.castleTarget {
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  border: 2.5px solid #fbbf24;
+  background: rgba(251, 191, 36, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(0.95rem, 2.2vmin, 1.35rem);
+  line-height: 1;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.55);
+  animation: castlePulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes castlePulse {
+  from { transform: scale(0.94); box-shadow: 0 0 8px rgba(251, 191, 36, 0.4); }
+  to   { transform: scale(1.04); box-shadow: 0 0 16px rgba(251, 191, 36, 0.85); }
+}
+
 @keyframes popIn {
   from { transform: scale(0.4); opacity: 0; }
   to   { transform: scale(1);   opacity: 1; }
