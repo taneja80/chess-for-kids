@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { Chess, Move, Square } from 'chess.js';
-import { Difficulty, resetStockfishGame } from './stockfish';
+import { Difficulty, getHintMove, resetStockfishGame } from './stockfish';
 import { getMultiplayerFirebase, MultiplayerFirebase } from './firebase';
 import { PUZZLES } from './gameData';
 import { ENDGAME_DRILLS, EndgameDrill } from './endgameDrills';
@@ -108,8 +108,13 @@ export interface GameState {
   // Promotion
   pendingPromotion: { from: Square; to: Square } | null;
 
-  // Heatmap & Time Spells
+  // Heatmap, Vision toggles & Time Spells
   showHeatmap: boolean;
+  showShields: boolean;
+  showDangerAlerts: boolean;
+  hintArrow: { from: Square; to: Square } | null;
+  hintLoading: boolean;
+  recentBadgeToast: Badge | null;
   timeSpellsRemaining: number;
   pendingTimeSpell: {
     playerMove: { from: Square; to: Square; promotion?: string };
@@ -187,6 +192,11 @@ export interface GameState {
   acceptSuggestedDifficulty: () => void;
   dismissSuggestion:  () => void;
   toggleHeatmap:      () => void;
+  toggleShields:      () => void;
+  toggleDangerAlerts: () => void;
+  requestHint:        () => Promise<void>;
+  clearHintArrow:     () => void;
+  clearRecentBadgeToast: () => void;
   castTimeSpell:      () => void;
   declineTimeSpell:   () => void;
   resetTimeSpells:    () => void;
@@ -485,6 +495,11 @@ export const useGameStore = create<GameState>((set, get) => ({
   pendingPromotion: null,
 
   showHeatmap: false,
+  showShields: false,
+  showDangerAlerts: true,
+  hintArrow: null,
+  hintLoading: false,
+  recentBadgeToast: null,
   timeSpellsRemaining: 3,
   pendingTimeSpell: null,
 
@@ -639,6 +654,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       lastMove: { from, to },
       capturedPieces: captured,
       pendingPromotion: null,
+      hintArrow: null,
+      hintLoading: false,
       lastMoveQuality: newQuality,
       lastMoveQualityAt: Date.now(),
       lastMoveMotif: newMotif,
@@ -976,6 +993,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       aiThinking: false,
       lastMoveQuality: null,
       lastMoveMotif: null,
+      hintArrow: null,
+      hintLoading: false,
     });
   },
 
@@ -1007,6 +1026,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       lastMoveQuality: null,
       lastMoveQualityAt: 0,
       lastMoveMotif: null,
+      hintArrow: null,
+      hintLoading: false,
       // Reset mode to vs-ai (clears any lingering puzzle/endgame state)
       mode: 'vs-ai',
       activePuzzleId: null,
@@ -1043,10 +1064,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       const updatedBadges = state.badges.map(b =>
         b.id === id ? { ...b, earned: true, earnedAt: Date.now() } : b
       );
+      const newlyEarned = updatedBadges.find(b => b.id === id) ?? null;
       // Persist immediately — kids close the tab right after winning.
       saveToLocalStorage({ ...state, badges: updatedBadges });
       playBadge();
-      return { badges: updatedBadges };
+      return { badges: updatedBadges, recentBadgeToast: newlyEarned };
     }),
 
   addCoins: (n) =>
@@ -1109,6 +1131,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       pendingPromotion: null,
       wizardMessage: `Room created! Invite code: ${roomId}`,
       wizardEmotion: 'happy',
+      hintArrow: null,
+      hintLoading: false,
       gameVersion: state.gameVersion + 1,
     }));
 
@@ -1202,6 +1226,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       pendingPromotion: null,
       wizardMessage: 'Joined successfully! You are playing as Black.',
       wizardEmotion: 'excited',
+      hintArrow: null,
+      hintLoading: false,
       gameVersion: state.gameVersion + 1,
     }));
 
@@ -1347,6 +1373,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       lastPuzzleReward: 0,
       wizardMessage: `Quest: ${puzzle.title}. ${puzzle.description}`,
       wizardEmotion: 'happy',
+      hintArrow: null,
+      hintLoading: false,
       gameVersion: state.gameVersion + 1,
     }));
   },
@@ -1395,6 +1423,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       lastMoveQuality: null,
       lastMoveQualityAt: 0,
       lastMoveMotif: null,
+      hintArrow: null,
+      hintLoading: false,
       endgameMoveCount: 0,
       phase: 'playing',
       wizardMessage: `${drill.icon} ${drill.title}: ${drill.description}`,
@@ -1440,6 +1470,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       lastMoveQuality: null,
       lastMoveQualityAt: 0,
       lastMoveMotif: null,
+      hintArrow: null,
+      hintLoading: false,
       phase: 'playing',
       wizardMessage: `📚 Welcome to the ${opening.name}! ${opening.description} Play the suggested moves to learn the opening!`,
       wizardEmotion: 'happy',
@@ -1531,6 +1563,115 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   toggleHeatmap: () => {
     set({ showHeatmap: !get().showHeatmap });
+  },
+
+  toggleShields: () => {
+    set({ showShields: !get().showShields });
+  },
+
+  toggleDangerAlerts: () => {
+    set({ showDangerAlerts: !get().showDangerAlerts });
+  },
+
+  clearHintArrow: () => {
+    set({ hintArrow: null });
+  },
+
+  clearRecentBadgeToast: () => {
+    set({ recentBadgeToast: null });
+  },
+
+  requestHint: async () => {
+    const {
+      hintLoading,
+      aiThinking,
+      phase,
+      isMultiplayer,
+      mode,
+      chess,
+      playerColor,
+      gameVersion,
+      fen,
+    } = get();
+    if (
+      hintLoading ||
+      aiThinking ||
+      phase !== 'playing' ||
+      isMultiplayer ||
+      mode === 'puzzle' ||
+      mode === 'opening' ||
+      chess.turn() !== playerColor ||
+      chess.isGameOver()
+    ) {
+      return;
+    }
+
+    set({ hintLoading: true, hintArrow: null });
+
+    let uci = '';
+    try {
+      uci = await getHintMove(fen);
+    } catch {
+      if (get().gameVersion === gameVersion && get().fen === fen) {
+        set({ hintLoading: false });
+        get().setWizardMessage('🤔 Merlin squinted into the crystal ball, but no hint came through. Try picking a safe move!', 'warning');
+      }
+      return;
+    }
+
+    // Abort cleanly if the player moved or started a new game while waiting.
+    if (get().gameVersion !== gameVersion || get().fen !== fen) {
+      set({ hintLoading: false });
+      return;
+    }
+
+    if (!uci || uci.length < 4) {
+      set({ hintLoading: false });
+      return;
+    }
+
+    const from = uci.slice(0, 2) as Square;
+    const to = uci.slice(2, 4) as Square;
+    const promo = uci.length >= 5 ? uci[4] : undefined;
+
+    const PIECE_NAMES: Record<string, string> = {
+      k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn',
+    };
+    const CENTER = new Set(['d4', 'd5', 'e4', 'e5']);
+
+    let message = `💡 Hint: Move ${from.toUpperCase()} → ${to.toUpperCase()}!`;
+    try {
+      const tmp = new Chess(fen);
+      const mv = tmp.move({ from, to, promotion: promo });
+      if (mv) {
+        const pieceName = PIECE_NAMES[mv.piece] ?? 'piece';
+        let reason = 'a strong, safe square!';
+        if (tmp.isCheckmate()) {
+          reason = 'that delivers CHECKMATE!';
+        } else if (tmp.isCheck()) {
+          reason = 'puts the enemy King in check!';
+        } else if (mv.flags.includes('k') || mv.flags.includes('q')) {
+          reason = 'castling keeps your King safe in a fortress!';
+        } else if (mv.captured) {
+          const capName = PIECE_NAMES[mv.captured] ?? 'piece';
+          reason = `captures the enemy ${capName}!`;
+        } else if (CENTER.has(mv.to)) {
+          reason = 'fights for the important center of the board!';
+        } else if ((mv.piece === 'n' || mv.piece === 'b') && (mv.from[1] === '1' || mv.from[1] === '8')) {
+          reason = 'brings another piece into the battle!';
+        }
+        message = `💡 Move your ${pieceName} from ${from.toUpperCase()} to ${to.toUpperCase()} — ${reason}`;
+      }
+    } catch {
+      /* fall back to basic hint message */
+    }
+
+    set({
+      hintArrow: { from, to },
+      hintLoading: false,
+      wizardMessage: message,
+      wizardEmotion: 'happy',
+    });
   },
 
   castTimeSpell: () => {
@@ -1760,6 +1901,8 @@ export const useGameStore = create<GameState>((set, get) => ({
         puzzleSolved: false,
         activeEndgameId: null,
         activeOpeningId: null,
+        hintArrow: null,
+        hintLoading: false,
         gameVersion: state.gameVersion + 1,
       }));
 

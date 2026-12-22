@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useCallback, useState } from 'react';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useShallow } from 'zustand/react/shallow';
@@ -14,32 +13,33 @@ import { generateShareCard, downloadShareCard, copyShareCardToClipboard } from '
 import ChessBoard from '../components/ChessBoard';
 import WizardCoach from '../components/WizardCoach';
 import GameControls from '../components/GameControls';
-import BadgesPanel from '../components/BadgesPanel';
 import CapturedPieces from '../components/CapturedPieces';
 import PuzzleControls from '../components/PuzzleControls';
 import styles from './page.module.css';
 
 // Code-split secondary tabs and modals so initial `/game` load stays lean.
-const QuestMap = dynamic(() => import('../components/QuestMap'), { ssr: false });
-const EndgameTrainer = dynamic(() => import('../components/EndgameTrainer'), { ssr: false });
-const OpeningTrainer = dynamic(() => import('../components/OpeningTrainer'), { ssr: false });
+const AcademyHub = dynamic(() => import('../components/AcademyHub'), { ssr: false });
 const ArmouryShop = dynamic(() => import('../components/ArmouryShop'), { ssr: false });
 const HallOfFame = dynamic(() => import('../components/HallOfFame'), { ssr: false });
 const SavedGamesPanel = dynamic(() => import('../components/SavedGamesPanel'), { ssr: false });
+const MultiplayerMenu = dynamic(() => import('../components/MultiplayerMenu'), { ssr: false });
 const CoachReplay = dynamic(() => import('../components/CoachReplay'), { ssr: false });
 const PiecePromotion = dynamic(() => import('../components/PiecePromotion'), { ssr: false });
 const TimeSpellModal = dynamic(() => import('../components/TimeSpellModal'), { ssr: false });
 
 export default function GamePage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'arena' | 'quests' | 'endgame' | 'openings' | 'armoury' | 'halloffame' | 'saved'>('arena');
+  const [activeTab, setActiveTab] = useState<'arena' | 'academy' | 'armoury' | 'halloffame'>('arena');
   const [soundOn, setSoundOn] = useState(true);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [replayOpen, setReplayOpen] = useState(false);
+  const [multiplayerOpen, setMultiplayerOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
 
   const {
     chess, fen, phase, mode, playerColor,
     aiThinking, difficulty,
+    isMultiplayer, roomId,
     setAiThinking, newGame,
     setWizardMessage,
     moveHistory,
@@ -53,6 +53,8 @@ export default function GamePage() {
     suggestedDifficulty,
     acceptSuggestedDifficulty,
     dismissSuggestion,
+    recentBadgeToast,
+    clearRecentBadgeToast,
   } = useGameStore(
     useShallow((s) => ({
       chess: s.chess,
@@ -62,6 +64,8 @@ export default function GamePage() {
       playerColor: s.playerColor,
       aiThinking: s.aiThinking,
       difficulty: s.difficulty,
+      isMultiplayer: s.isMultiplayer,
+      roomId: s.roomId,
       setAiThinking: s.setAiThinking,
       newGame: s.newGame,
       setWizardMessage: s.setWizardMessage,
@@ -76,8 +80,17 @@ export default function GamePage() {
       suggestedDifficulty: s.suggestedDifficulty,
       acceptSuggestedDifficulty: s.acceptSuggestedDifficulty,
       dismissSuggestion: s.dismissSuggestion,
+      recentBadgeToast: s.recentBadgeToast,
+      clearRecentBadgeToast: s.clearRecentBadgeToast,
     }))
   );
+
+  // Auto-dismiss badge unlock toast after 4.5s
+  useEffect(() => {
+    if (!recentBadgeToast) return;
+    const t = setTimeout(clearRecentBadgeToast, 4500);
+    return () => clearTimeout(t);
+  }, [recentBadgeToast, clearRecentBadgeToast]);
 
   // ── Init sound system on first user interaction ──
   useEffect(() => {
@@ -90,8 +103,6 @@ export default function GamePage() {
   }, []);
 
   // ── Tear down any multiplayer subscription on unmount ──
-  // Prevents the Firebase RTDB listener (and the Chess instance bound to
-  // the previous room) from outliving navigation away from /game.
   useEffect(() => {
     return () => {
       const s = useGameStore.getState();
@@ -145,7 +156,7 @@ export default function GamePage() {
   // ── AI move trigger ────────────────────────
   const triggerAiMove = useCallback(async () => {
     if (!chess || chess.isGameOver()) return;
-    if (chess.turn() === playerColor) return; // it's the player's turn
+    if (chess.turn() === playerColor) return;
 
     const startVersion = useGameStore.getState().gameVersion;
     setAiThinking(true);
@@ -154,11 +165,10 @@ export default function GamePage() {
       const move = await getStockfishMove(chess.fen(), difficulty);
       const latest = useGameStore.getState();
       if (latest.gameVersion !== startVersion || latest.phase !== 'playing') {
-        return; // game was reset or switched while Stockfish was thinking
+        return;
       }
-      // Parse 'e2e4' or 'e7e8q' format
       const from = move.slice(0, 2);
-      const to   = move.slice(2, 4);
+      const to = move.slice(2, 4);
       const promo = move.length === 5 ? move[4] : undefined;
       latest.makeMove(from as Square, to as Square, promo);
     } catch {
@@ -172,14 +182,11 @@ export default function GamePage() {
     }
   }, [chess, playerColor, difficulty, setAiThinking, setWizardMessage]);
 
-  // Watch for turn changes to trigger AI (vs-ai and endgame drills both use AI).
-  // Opening mode plays scripted book moves directly inside `makeMove` so no AI here.
   useEffect(() => {
     if (phase !== 'playing') return;
     if (mode !== 'vs-ai' && mode !== 'endgame') return;
-    if (pendingTimeSpell) return; // Pause AI when Time Spell warning is active
+    if (pendingTimeSpell) return;
     if (chess.turn() !== playerColor && !aiThinking) {
-      // Small delay for natural feel
       const timer = setTimeout(triggerAiMove, 400);
       return () => clearTimeout(timer);
     }
@@ -198,115 +205,100 @@ export default function GamePage() {
         >
           ← Home
         </button>
+
         <div className={styles.headerTitle}>
           <span className={styles.headerCrown}>♟</span>
-          <h1 className={styles.headerText}>Chess for Kids</h1>
+          <h1 className={styles.headerText}>Chess Kingdom</h1>
           <span className={styles.headerCrown}>♟</span>
         </div>
+
         <div className={styles.headerRight}>
-          <Link
-            href="/tutorial"
-            className={`btn btn-ghost ${styles.backBtn} ${styles.tutorialLink}`}
-            id="btn-header-tutorial"
-            title="Tutorial"
-            aria-label="Tutorial"
+          <button
+            id="btn-open-multiplayer"
+            type="button"
+            className={`${styles.utilBtn} ${isMultiplayer ? styles.utilBtnActive : ''}`}
+            onClick={() => setMultiplayerOpen(true)}
+            title="Play with a Friend online"
+            aria-label="Play with a Friend"
           >
-            <span>🎓</span>
-            <span className={styles.tutorialLabel}>Tutorial</span>
-          </Link>
+            <span>🌐</span>
+            <span className={styles.utilLabel}>
+              {isMultiplayer && roomId ? `Room ${roomId}` : 'Play a Friend'}
+            </span>
+          </button>
+          <button
+            id="btn-open-saved"
+            type="button"
+            className={styles.iconBtn}
+            onClick={() => setSavedOpen(true)}
+            title="Saved Games"
+            aria-label="Saved Games"
+          >
+            💾
+          </button>
           <button
             id="btn-sound-toggle"
             type="button"
-            className={styles.soundBtn}
+            className={styles.iconBtn}
             onClick={handleToggleSound}
             aria-pressed={soundOn}
             title={soundOn ? 'Mute sounds' : 'Enable sounds'}
+            aria-label={soundOn ? 'Mute sounds' : 'Enable sounds'}
           >
             {soundOn ? '🔊' : '🔇'}
           </button>
-          <div className={styles.moveCount}>
-            <span className={styles.moveLabel}>Moves</span>
-            <span className={styles.moveNum}>{moveHistory.length}</span>
-          </div>
         </div>
       </header>
 
-      {/* Tab Navbar */}
-      <nav className={styles.tabNavbar}>
+      {/* Clean 4-Tab Navbar */}
+      <nav className={styles.tabNavbar} aria-label="Main game navigation">
         <button
+          id="tab-arena"
           className={activeTab === 'arena' ? styles.tabNavActive : styles.tabNavBtn}
           onClick={() => setActiveTab('arena')}
         >
-          ⚔️ Battle Arena
+          ⚔️ Play
         </button>
         <button
-          className={activeTab === 'quests' ? styles.tabNavActive : styles.tabNavBtn}
-          onClick={() => setActiveTab('quests')}
+          id="tab-academy"
+          className={activeTab === 'academy' ? styles.tabNavActive : styles.tabNavBtn}
+          onClick={() => setActiveTab('academy')}
         >
-          🗺️ Quest Map
+          🗺️ Academy
         </button>
         <button
-          className={activeTab === 'endgame' ? styles.tabNavActive : styles.tabNavBtn}
-          onClick={() => setActiveTab('endgame')}
-        >
-          🛡️ Endgame Trainer
-        </button>
-        <button
-          className={activeTab === 'openings' ? styles.tabNavActive : styles.tabNavBtn}
-          onClick={() => setActiveTab('openings')}
-        >
-          📚 Openings
-        </button>
-        <button
+          id="tab-shop"
           className={activeTab === 'armoury' ? styles.tabNavActive : styles.tabNavBtn}
           onClick={() => setActiveTab('armoury')}
         >
-          🪙 The Armoury
+          🪙 Shop
         </button>
         <button
+          id="tab-trophy"
           className={activeTab === 'halloffame' ? styles.tabNavActive : styles.tabNavBtn}
           onClick={() => setActiveTab('halloffame')}
         >
-          🏆 Hall of Fame
-        </button>
-        <button
-          className={activeTab === 'saved' ? styles.tabNavActive : styles.tabNavBtn}
-          onClick={() => setActiveTab('saved')}
-        >
-          💾 Saved Games
+          🏆 Trophy Room
         </button>
       </nav>
 
       {/* Main layout */}
       <main className={styles.main}>
-        {activeTab === 'quests' && (
-          <QuestMap onAttemptQuest={() => setActiveTab('arena')} />
+        {activeTab === 'academy' && (
+          <AcademyHub onEnterArena={() => setActiveTab('arena')} />
         )}
-        {activeTab === 'endgame' && (
-          <EndgameTrainer onEnterDrill={() => setActiveTab('arena')} />
-        )}
-        {activeTab === 'openings' && (
-          <OpeningTrainer onEnterOpening={() => setActiveTab('arena')} />
-        )}
-        {activeTab === 'armoury' && (
-          <ArmouryShop />
-        )}
-        {activeTab === 'halloffame' && (
-          <HallOfFame />
-        )}
-        {activeTab === 'saved' && (
-          <SavedGamesPanel onResume={() => setActiveTab('arena')} />
-        )}
+        {activeTab === 'armoury' && <ArmouryShop />}
+        {activeTab === 'halloffame' && <HallOfFame />}
+
         {activeTab === 'arena' && (
           <>
-            {/* Left panel */}
+            {/* Left panel — Merlin Coach + Captures */}
             <aside className={styles.leftPanel}>
               <WizardCoach />
               <CapturedPieces />
-              <BadgesPanel />
             </aside>
 
-            {/* Board area */}
+            {/* Center — Board + compact status strip */}
             <div className={styles.boardArea}>
               {mode === 'puzzle' && (
                 <div className={styles.puzzleIndicator}>
@@ -315,11 +307,11 @@ export default function GamePage() {
               )}
               {mode === 'endgame' && activeEndgameId && (
                 <div className={styles.endgameIndicator}>
-                  🛡️ Endgame Drill — Force checkmate to complete!
+                  🛡️ Checkmate Drill — Force checkmate to complete!
                   <button
                     type="button"
                     className={styles.exitDrillBtn}
-                    onClick={() => { exitEndgameMode(); setActiveTab('endgame'); }}
+                    onClick={() => { exitEndgameMode(); setActiveTab('academy'); }}
                   >
                     Exit Drill
                   </button>
@@ -337,20 +329,43 @@ export default function GamePage() {
                     <button
                       type="button"
                       className={styles.exitDrillBtn}
-                      onClick={() => { exitOpeningMode(); setActiveTab('openings'); }}
+                      onClick={() => { exitOpeningMode(); setActiveTab('academy'); }}
                     >
                       Exit Lesson
                     </button>
                   </div>
                 );
               })()}
+
               <ChessBoard />
+
+              {/* Compact status bar right below the board */}
+              <div className={styles.statusStrip}>
+                <span className={styles.statusChip}>
+                  <span className={styles.turnDot} data-turn={chess.turn()} />
+                  {chess.turn() === 'w' ? '♔ White' : '♚ Black'}&apos;s turn
+                </span>
+                <span className={styles.statusDivider}>·</span>
+                <span className={styles.statusMoves}>Moves: <strong>{moveHistory.length}</strong></span>
+                {isMultiplayer && roomId && (
+                  <>
+                    <span className={styles.statusDivider}>·</span>
+                    <button
+                      type="button"
+                      className={styles.roomChip}
+                      onClick={() => setMultiplayerOpen(true)}
+                    >
+                      🌐 {roomId}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
-            {/* Right panel */}
+            {/* Right panel — Clean above-the-fold controls */}
             <aside className={styles.rightPanel}>
               {mode === 'puzzle' ? (
-                <PuzzleControls onBackToMap={() => setActiveTab('quests')} />
+                <PuzzleControls onBackToMap={() => setActiveTab('academy')} />
               ) : (
                 <GameControls />
               )}
@@ -358,6 +373,73 @@ export default function GamePage() {
           </>
         )}
       </main>
+
+      {/* Badge Unlocked Celebration Toast */}
+      {recentBadgeToast && (
+        <button
+          type="button"
+          className={styles.badgeToast}
+          onClick={clearRecentBadgeToast}
+          aria-live="polite"
+        >
+          <span className={styles.badgeToastIcon}>{recentBadgeToast.icon}</span>
+          <span className={styles.badgeToastText}>
+            <span className={styles.badgeToastEyebrow}>Badge Unlocked!</span>
+            <span className={styles.badgeToastName}>{recentBadgeToast.name}</span>
+          </span>
+        </button>
+      )}
+
+      {/* Play with a Friend (Multiplayer) Modal */}
+      {multiplayerOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Play with a Friend"
+          onClick={() => setMultiplayerOpen(false)}
+        >
+          <div className={styles.modalPanel} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={styles.modalClose}
+              onClick={() => setMultiplayerOpen(false)}
+              aria-label="Close multiplayer dialog"
+            >
+              ✕
+            </button>
+            <MultiplayerMenu />
+          </div>
+        </div>
+      )}
+
+      {/* Saved Games Modal */}
+      {savedOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Saved Games"
+          onClick={() => setSavedOpen(false)}
+        >
+          <div className={`${styles.modalPanel} ${styles.modalPanelWide}`} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={styles.modalClose}
+              onClick={() => setSavedOpen(false)}
+              aria-label="Close saved games dialog"
+            >
+              ✕
+            </button>
+            <SavedGamesPanel
+              onResume={() => {
+                setSavedOpen(false);
+                setActiveTab('arena');
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Pawn promotion modal */}
       <PiecePromotion />
@@ -465,7 +547,7 @@ export default function GamePage() {
         </div>
       )}
 
-      {/* Coach Replay modal — accessible whenever moves have been played */}
+      {/* Coach Replay modal */}
       <CoachReplay open={replayOpen} onClose={() => setReplayOpen(false)} />
     </div>
   );

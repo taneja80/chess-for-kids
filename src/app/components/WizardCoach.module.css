@@ -178,6 +178,33 @@
 .idleHint p {
   font-family: var(--font-body, 'Nunito', sans-serif);
   font-size: 0.8rem;
-  color: rgba(167, 139, 250, 0.6);
+  color: rgba(167, 139, 250, 0.72);
   font-style: italic;
+  line-height: 1.4;
+}
+
+.hintBtn {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(139, 92, 246, 0.16));
+  color: #fde06a;
+  font-family: var(--font-display, 'Cinzel', serif);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.hintBtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(139, 92, 246, 0.25));
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.3);
+}
+
+.hintBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
