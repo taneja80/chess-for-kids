@@ -67,7 +67,7 @@ export default function WizardCoach() {
   };
 
   const cfg = getEmotionConfig();
-  const showHintBtn = !isMultiplayer && (mode === 'vs-ai' || mode === 'endgame');
+  const showHintBtn = !isMultiplayer && (mode === 'vs-ai' || mode === 'endgame' || mode === 'opening');
   const canRequestHint =
     showHintBtn &&
     phase === 'playing' &&
@@ -75,6 +75,11 @@ export default function WizardCoach() {
     !hintLoading &&
     chess.turn() === playerColor &&
     !chess.isGameOver();
+  const hintLabel = hintLoading
+    ? '🔮 Thinking…'
+    : mode === 'opening'
+      ? '💡 Show Book Move'
+      : '💡 Ask Merlin (Hint)';
 
   return (
     <div className={styles.wizardContainer}>
@@ -141,7 +146,7 @@ export default function WizardCoach() {
           disabled={!canRequestHint}
           title="Draw a golden arrow showing Merlin's recommended move"
         >
-          {hintLoading ? '🔮 Thinking…' : '💡 Ask Merlin (Hint)'}
+          {hintLabel}
         </button>
       )}
     </div>

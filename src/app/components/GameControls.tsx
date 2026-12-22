@@ -3,15 +3,8 @@
 import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
-import { Difficulty } from '../../lib/stockfish';
+import { BOSS_LIST, BOSSES } from '../../lib/bosses';
 import styles from './GameControls.module.css';
-
-const DIFFICULTIES: { id: Difficulty; label: string; icon: string; description: string }[] = [
-  { id: 'squire',  label: 'Squire',  icon: '🗡️', description: 'Easy — friendly starter moves' },
-  { id: 'knight',  label: 'Knight',  icon: '🦄', description: 'Medium — thinks 2 moves ahead' },
-  { id: 'bishop',  label: 'Bishop',  icon: '⛪', description: 'Hard — sharp tactical play' },
-  { id: 'king',    label: 'King',    icon: '👑', description: 'Expert — fierce final boss' },
-];
 
 export default function GameControls() {
   const {
@@ -23,7 +16,9 @@ export default function GameControls() {
     showHeatmap, toggleHeatmap,
     showShields, toggleShields,
     showDangerAlerts, toggleDangerAlerts,
+    showCoords, toggleCoords,
     timeSpellsRemaining, mode,
+    badges,
   } = useGameStore(
     useShallow((s) => ({
       difficulty: s.difficulty,
@@ -43,10 +38,17 @@ export default function GameControls() {
       toggleShields: s.toggleShields,
       showDangerAlerts: s.showDangerAlerts,
       toggleDangerAlerts: s.toggleDangerAlerts,
+      showCoords: s.showCoords,
+      toggleCoords: s.toggleCoords,
       timeSpellsRemaining: s.timeSpellsRemaining,
       mode: s.mode,
+      badges: s.badges,
     }))
   );
+
+  const earnedBadgeIds = new Set(badges.filter(b => b.earned).map(b => b.id));
+  const nextBoss = BOSS_LIST.find(b => !earnedBadgeIds.has(b.badgeId)) ?? null;
+  const activeBoss = BOSSES[difficulty];
 
   const handleSelectColor = (c: 'w' | 'b') => {
     if (playerColor === c) return;
@@ -75,28 +77,49 @@ export default function GameControls() {
         <span className={styles.coinLabel}>Gold Coins</span>
       </div>
 
-      {/* Difficulty selector (hidden in multiplayer) */}
+      {/* Named Boss Ladder (hidden in multiplayer) */}
       {!isMultiplayer && (
         <div className={styles.section}>
-          <h3 className={styles.sectionTitle}>⚔️ Opponent</h3>
+          <h3 className={styles.sectionTitle}>⚔️ Boss Ladder</h3>
           <div className={styles.difficultyGrid}>
-            {DIFFICULTIES.map(d => (
-              <button
-                key={d.id}
-                id={`difficulty-${d.id}`}
-                className={[
-                  styles.diffBtn,
-                  difficulty === d.id ? styles.diffBtnActive : '',
-                ].join(' ')}
-                onClick={() => setDifficulty(d.id)}
-                title={d.description}
-                aria-pressed={difficulty === d.id}
-              >
-                <span className={styles.diffIcon}>{d.icon}</span>
-                <span className={styles.diffLabel}>{d.label}</span>
-              </button>
-            ))}
+            {BOSS_LIST.map((b) => {
+              const defeated = earnedBadgeIds.has(b.badgeId);
+              const isNext = nextBoss?.id === b.id;
+              const isActive = difficulty === b.id;
+              return (
+                <button
+                  key={b.id}
+                  id={`difficulty-${b.id}`}
+                  className={[
+                    styles.diffBtn,
+                    isActive ? styles.diffBtnActive : '',
+                    defeated ? styles.diffBtnDefeated : '',
+                    isNext && !isActive ? styles.diffBtnNext : '',
+                  ].filter(Boolean).join(' ')}
+                  onClick={() => setDifficulty(b.id)}
+                  title={`${b.name} (${b.rank}) — ${b.tagline}`}
+                  aria-pressed={isActive}
+                >
+                  {defeated && (
+                    <span className={styles.bossCrown} title={`${b.name} defeated!`} aria-label="Defeated">
+                      👑
+                    </span>
+                  )}
+                  {!defeated && isNext && (
+                    <span className={styles.bossNextPill}>NEXT</span>
+                  )}
+                  <span className={styles.diffIcon}>{b.emoji}</span>
+                  <span className={styles.diffLabel}>{b.name}</span>
+                  <span className={styles.diffRank}>{b.rank}</span>
+                </button>
+              );
+            })}
           </div>
+          {activeBoss && (
+            <p className={styles.bossQuote} style={{ borderLeftColor: activeBoss.color }}>
+              &ldquo;{activeBoss.quote}&rdquo;
+            </p>
+          )}
         </div>
       )}
 
@@ -183,9 +206,19 @@ export default function GameControls() {
           >
             🛡️ Shields
           </button>
+          <button
+            id="btn-toggle-coords"
+            type="button"
+            className={[styles.visionBtn, showCoords ? styles.visionCoordsActive : ''].join(' ')}
+            onClick={toggleCoords}
+            title="Show square coordinates like E4 on every square"
+            aria-pressed={showCoords}
+          >
+            🏷️ Coords
+          </button>
         </div>
         <p className={styles.visionLegend}>
-          🎯 Hanging · 🛡️ Protected · 🟢/🔴 Control
+          🎯 Hanging · 🛡️ Safe · 🗺️ Control · 🏷️ E4
         </p>
       </div>
 

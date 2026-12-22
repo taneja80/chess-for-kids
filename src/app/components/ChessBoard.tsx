@@ -24,6 +24,7 @@ interface DragState {
   x: number;
   y: number;
   active: boolean;
+  isTouch: boolean;
   hoverSquare: Square | null;
 }
 
@@ -42,6 +43,7 @@ export default function ChessBoard() {
     showHeatmap,
     showShields,
     showDangerAlerts,
+    showCoords,
     hintArrow,
     lastMoveQuality,
     lastMoveQualityAt,
@@ -60,6 +62,7 @@ export default function ChessBoard() {
       showHeatmap: s.showHeatmap,
       showShields: s.showShields,
       showDangerAlerts: s.showDangerAlerts,
+      showCoords: s.showCoords,
       hintArrow: s.hintArrow,
       lastMoveQuality: s.lastMoveQuality,
       lastMoveQualityAt: s.lastMoveQualityAt,
@@ -216,6 +219,7 @@ export default function ChessBoard() {
         x: e.clientX,
         y: e.clientY,
         active: false,
+        isTouch: e.pointerType === 'touch',
         hoverSquare: null,
       });
     },
@@ -348,6 +352,20 @@ export default function ChessBoard() {
                   {ri === 7 && (
                     <span className={styles.cornerFile}>{file.toUpperCase()}</span>
                   )}
+
+                  {/* Beginner coordinate pointer on legal target squares */}
+                  {isValidMove && (
+                    <span className={styles.validCoord} aria-hidden="true">
+                      {square.toUpperCase()}
+                    </span>
+                  )}
+
+                  {/* All-64 coordinate overlay when Coords toggle is active */}
+                  {showCoords && !isValidMove && (
+                    <span className={styles.allCoord} aria-hidden="true">
+                      {square.toUpperCase()}
+                    </span>
+                  )}
                 </div>
               );
             })
@@ -394,13 +412,18 @@ export default function ChessBoard() {
         )}
       </div>
 
-      {/* Floating piece while dragging */}
+      {/* Floating piece while dragging (+ live coordinate badge) */}
       {drag?.active && (
         <div
           className={styles.dragGhost}
-          style={{ left: drag.x, top: drag.y }}
+          style={{ left: drag.x, top: drag.isTouch ? drag.y - 36 : drag.y }}
           aria-hidden="true"
         >
+          {drag.hoverSquare && (
+            <div className={styles.dragCoordBadge}>
+              {drag.from.toUpperCase()} → {drag.hoverSquare.toUpperCase()}
+            </div>
+          )}
           <ChessPieceSvg piece={drag.pieceKey} />
         </div>
       )}

@@ -112,6 +112,7 @@ export interface GameState {
   showHeatmap: boolean;
   showShields: boolean;
   showDangerAlerts: boolean;
+  showCoords: boolean;
   hintArrow: { from: Square; to: Square } | null;
   hintLoading: boolean;
   recentBadgeToast: Badge | null;
@@ -194,6 +195,7 @@ export interface GameState {
   toggleHeatmap:      () => void;
   toggleShields:      () => void;
   toggleDangerAlerts: () => void;
+  toggleCoords:       () => void;
   requestHint:        () => Promise<void>;
   clearHintArrow:     () => void;
   clearRecentBadgeToast: () => void;
@@ -497,6 +499,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   showHeatmap: false,
   showShields: false,
   showDangerAlerts: true,
+  showCoords: false,
   hintArrow: null,
   hintLoading: false,
   recentBadgeToast: null,
@@ -586,11 +589,12 @@ export const useGameStore = create<GameState>((set, get) => ({
             expectedMove = null;
           }
           if (expectedMove && (expectedMove.from !== from || expectedMove.to !== to)) {
-            // Wrong move — coach the player and refuse to apply.
-            get().setWizardMessage(
-              `✋ Not quite! In the ${opening.name}, the book move here is ${step.san.toUpperCase()}. Try again!`,
-              'warning'
-            );
+            // Wrong move — highlight the book move with Merlin's golden arrow and coach the player.
+            set({
+              hintArrow: { from: expectedMove.from as Square, to: expectedMove.to as Square },
+              wizardMessage: `✋ Not quite! In ${opening.name}, try ${expectedMove.from.toUpperCase()} → ${expectedMove.to.toUpperCase()} (${step.san}). Follow the golden arrow!`,
+              wizardEmotion: 'warning',
+            });
             return false;
           }
         }
@@ -1446,8 +1450,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   startOpening: (openingId: string) => {
     const opening = OPENINGS.find(o => o.id === openingId);
     if (!opening) return;
-    // Openings always start from the standard initial position with the player as White.
+    // Openings start from the standard initial position, flipped when playing Black.
     const chess = new Chess();
+    const isBlack = opening.side === 'b';
     set((state) => ({
       mode: 'opening',
       activeOpeningId: openingId,
@@ -1459,7 +1464,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       fen: chess.fen(),
       history: [chess.fen()],
       moveHistory: [],
-      playerColor: 'w',
+      playerColor: opening.side,
       selectedSquare: null,
       validMoves: [],
       lastMove: null,
@@ -1473,10 +1478,32 @@ export const useGameStore = create<GameState>((set, get) => ({
       hintArrow: null,
       hintLoading: false,
       phase: 'playing',
-      wizardMessage: `📚 Welcome to the ${opening.name}! ${opening.description} Play the suggested moves to learn the opening!`,
+      wizardMessage: isBlack
+        ? `📚 ${opening.name} (you play Black): ${opening.description} Watch White's first move…`
+        : `📚 ${opening.name} (you play White): ${opening.description} Play the first book move — or tap Show Book Move!`,
       wizardEmotion: 'happy',
       gameVersion: state.gameVersion + 1,
     }));
+
+    // When playing as Black, auto-play White's opening book move after a short pause.
+    if (isBlack && opening.steps[0]?.color === 'w') {
+      const startVersion = get().gameVersion;
+      setTimeout(() => {
+        const cur = get();
+        if (cur.gameVersion !== startVersion) return;
+        if (cur.mode !== 'opening' || cur.activeOpeningId !== opening.id) return;
+        let bookMove: Move | null = null;
+        try {
+          const tmp = new Chess(cur.chess.fen());
+          bookMove = tmp.move(opening.steps[0].san);
+        } catch {
+          bookMove = null;
+        }
+        if (bookMove) {
+          cur.makeMove(bookMove.from as Square, bookMove.to as Square, bookMove.promotion);
+        }
+      }, 700);
+    }
   },
 
   exitOpeningMode: () => {
@@ -1573,6 +1600,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ showDangerAlerts: !get().showDangerAlerts });
   },
 
+  toggleCoords: () => {
+    set({ showCoords: !get().showCoords });
+  },
+
   clearHintArrow: () => {
     set({ hintArrow: null });
   },
@@ -1599,10 +1630,37 @@ export const useGameStore = create<GameState>((set, get) => ({
       phase !== 'playing' ||
       isMultiplayer ||
       mode === 'puzzle' ||
-      mode === 'opening' ||
       chess.turn() !== playerColor ||
       chess.isGameOver()
     ) {
+      return;
+    }
+
+    const PIECE_NAMES: Record<string, string> = {
+      k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn',
+    };
+
+    // In Opening Trainer mode, draw the exact book move without waking Stockfish.
+    if (mode === 'opening') {
+      const { activeOpeningId, openingStep } = get();
+      const opening = OPENINGS.find(o => o.id === activeOpeningId);
+      const step = opening?.steps[openingStep];
+      if (!opening || !step || step.color !== playerColor) return;
+      try {
+        const tmp = new Chess(fen);
+        const mv = tmp.move(step.san);
+        if (mv) {
+          const pieceName = PIECE_NAMES[mv.piece] ?? 'piece';
+          set({
+            hintArrow: { from: mv.from as Square, to: mv.to as Square },
+            hintLoading: false,
+            wizardMessage: `💡 Book Move: Move your ${pieceName} from ${mv.from.toUpperCase()} to ${mv.to.toUpperCase()} (${step.san})!`,
+            wizardEmotion: 'happy',
+          });
+        }
+      } catch {
+        set({ hintLoading: false });
+      }
       return;
     }
 
@@ -1634,9 +1692,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     const to = uci.slice(2, 4) as Square;
     const promo = uci.length >= 5 ? uci[4] : undefined;
 
-    const PIECE_NAMES: Record<string, string> = {
-      k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn',
-    };
     const CENTER = new Set(['d4', 'd5', 'e4', 'e5']);
 
     let message = `💡 Hint: Move ${from.toUpperCase()} → ${to.toUpperCase()}!`;

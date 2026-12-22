@@ -3,12 +3,14 @@
 import React, { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
+import { BOSS_LIST } from '../../lib/bosses';
 import { KNIGHT_AVATARS } from './ArmouryShop';
 import styles from './HallOfFame.module.css';
 
 interface DifficultyRow {
   id: string;
   name: string;
+  rank: string;
   emoji: string;
   wins: number;
   losses: number;
@@ -16,13 +18,6 @@ interface DifficultyRow {
   total: number;
   winRate: number;
 }
-
-const DIFFICULTY_META: Array<{ id: 'squire' | 'knight' | 'bishop' | 'king'; name: string; emoji: string }> = [
-  { id: 'squire',  name: 'Squire',  emoji: '🛡️' },
-  { id: 'knight',  name: 'Knight',  emoji: '🐴' },
-  { id: 'bishop',  name: 'Bishop',  emoji: '⛪' },
-  { id: 'king',    name: 'King',    emoji: '👑' },
-];
 
 function computeRank(totalWins: number, badgesEarned: number): { rank: string; emoji: string } {
   const score = totalWins * 2 + badgesEarned;
@@ -60,14 +55,14 @@ export default function HallOfFame() {
   const avatar = KNIGHT_AVATARS.find(a => a.id === (currentAvatar || 'squire')) || KNIGHT_AVATARS[0];
 
   const rows: DifficultyRow[] = useMemo(() => {
-    return DIFFICULTY_META.map(meta => {
+    return BOSS_LIST.map(meta => {
       const stats = lifetimeAiStats?.[meta.id] || { w: 0, l: 0, d: 0 };
       const wins   = stats.w;
       const losses = stats.l;
       const draws  = stats.d;
       const total  = wins + losses + draws;
       const winRate = total > 0 ? Math.round((wins / total) * 100) : 0;
-      return { id: meta.id, name: meta.name, emoji: meta.emoji, wins, losses, draws, total, winRate };
+      return { id: meta.id, name: meta.name, rank: meta.rank, emoji: meta.emoji, wins, losses, draws, total, winRate };
     });
   }, [lifetimeAiStats]);
 
@@ -140,7 +135,7 @@ export default function HallOfFame() {
             const denom = Math.max(row.total, 1);
             return (
               <div key={row.id} className={styles.diffRow}>
-                <span className={styles.diffName}>{row.emoji} {row.name}</span>
+                <span className={styles.diffName}>{row.emoji} {row.name} <small style={{ opacity: 0.6 }}>({row.rank})</small></span>
                 {row.total === 0 ? (
                   <span className={styles.diffEmpty}>No battles yet — challenge this opponent!</span>
                 ) : (
