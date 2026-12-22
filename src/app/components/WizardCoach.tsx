@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { KNIGHT_AVATARS } from './ArmouryShop';
 import styles from './WizardCoach.module.css';
@@ -13,7 +14,16 @@ const SKIN_CONFIGS: Record<string, { label: string; emoji: string; color: string
 };
 
 export default function WizardCoach() {
-  const { wizardMessage, wizardEmotion, resetWizard, currentSkin, currentAvatar, playerProfile } = useGameStore();
+  const { wizardMessage, wizardEmotion, resetWizard, currentSkin, currentAvatar, playerProfile } = useGameStore(
+    useShallow((s) => ({
+      wizardMessage: s.wizardMessage,
+      wizardEmotion: s.wizardEmotion,
+      resetWizard: s.resetWizard,
+      currentSkin: s.currentSkin,
+      currentAvatar: s.currentAvatar,
+      playerProfile: s.playerProfile,
+    }))
+  );
   const [visible, setVisible] = useState(false);
   const [displayMsg, setDisplayMsg] = useState<string | null>(null);
 

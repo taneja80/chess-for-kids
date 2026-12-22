@@ -1,13 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import styles from './PlayerProfile.module.css';
 
 const AVATAR_CHOICES = ['🛡️', '⚔️', '🧙‍♂️', '🧙‍♀️', '🤴', '👸', '🐉', '🦄', '🏹', '🦁', '🦊', '🐺'];
 
 export default function PlayerProfile() {
-  const { playerProfile, setProfile, clearProfile } = useGameStore();
+  const { playerProfile, setProfile, clearProfile } = useGameStore(
+    useShallow((s) => ({
+      playerProfile: s.playerProfile,
+      setProfile: s.setProfile,
+      clearProfile: s.clearProfile,
+    }))
+  );
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(playerProfile?.name ?? '');
   const [avatar, setAvatar] = useState(playerProfile?.avatar ?? AVATAR_CHOICES[0]);

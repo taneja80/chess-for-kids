@@ -2,10 +2,8 @@
 
 import { create } from 'zustand';
 import { Chess, Move, Square } from 'chess.js';
-import { Difficulty } from './stockfish';
-import { rtdb, auth } from './firebase';
-import { signInAnonymously } from 'firebase/auth';
-import { ref, set as setDb, onValue, get as getDb, update as updateDb, off } from 'firebase/database';
+import { Difficulty, resetStockfishGame } from './stockfish';
+import { getMultiplayerFirebase, MultiplayerFirebase } from './firebase';
 import { PUZZLES } from './gameData';
 import { ENDGAME_DRILLS, EndgameDrill } from './endgameDrills';
 import { OPENINGS } from './openings';
@@ -261,10 +259,10 @@ const generateRoomCode = (): string => {
 
 // Best-effort anonymous Firebase sign-in before RTDB operations.
 // Non-fatal if anonymous auth is disabled on the Firebase project.
-const ensureMultiplayerAuth = async (): Promise<void> => {
+const ensureMultiplayerAuth = async (fb: MultiplayerFirebase): Promise<void> => {
   try {
-    if (auth && !auth.currentUser) {
-      await signInAnonymously(auth);
+    if (fb.auth && !fb.auth.currentUser) {
+      await fb.signInAnonymously(fb.auth);
     }
   } catch (err) {
     console.warn('Anonymous Firebase auth unavailable; proceeding without auth:', err);
@@ -790,15 +788,18 @@ export const useGameStore = create<GameState>((set, get) => ({
     // Multiplayer sync
     const { isMultiplayer, roomId } = get();
     if (isMultiplayer && roomId) {
-      const gameRef = ref(rtdb, `games/${roomId}`);
-      updateDb(gameRef, {
-        fen: newFen,
-        lastMove: { from, to, promotion: promotion || null },
-        lastSan: move.san,
-        lastCaptured: move.captured || null,
-        turn: chess.turn(),
-        timestamp: Date.now()
-      }).catch(e => console.error("Firebase sync error:", e));
+      getMultiplayerFirebase()
+        .then((fb) =>
+          fb.update(fb.ref(fb.rtdb, `games/${roomId}`), {
+            fen: newFen,
+            lastMove: { from, to, promotion: promotion || null },
+            lastSan: move.san,
+            lastCaptured: move.captured || null,
+            turn: chess.turn(),
+            timestamp: Date.now(),
+          })
+        )
+        .catch(e => console.error("Firebase sync error:", e));
     }
 
     // ── Badge triggers (player moves only!) ────────────────
@@ -983,6 +984,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     // Drop any active multiplayer subscription so it doesn't leak into the
     // new local game (e.g. when clicking "Play Again" from a multiplayer room).
     detachMultiplayerListener();
+    resetStockfishGame();
     const chess = new Chess();
     set((state) => ({
       chess,
@@ -1063,16 +1065,18 @@ export const useGameStore = create<GameState>((set, get) => ({
     const roomId = generateRoomCode();
     const chess = new Chess();
     const initialFen = chess.fen();
-    const gameRef = ref(rtdb, `games/${roomId}`);
 
+    let fb: MultiplayerFirebase;
     try {
-      await ensureMultiplayerAuth();
-      await setDb(gameRef, {
+      fb = await getMultiplayerFirebase();
+      await ensureMultiplayerAuth(fb);
+      const gameRef = fb.ref(fb.rtdb, `games/${roomId}`);
+      await fb.set(gameRef, {
         fen: initialFen,
         turn: 'w',
         timestamp: Date.now(),
         status: 'waiting',
-        whiteUid: auth?.currentUser?.uid ?? null,
+        whiteUid: fb.auth?.currentUser?.uid ?? null,
       });
     } catch (err) {
       console.error('Failed to create multiplayer room:', err);
@@ -1083,6 +1087,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       get().setWizardMessage(message, 'warning');
       return null;
     }
+
+    const gameRef = fb.ref(fb.rtdb, `games/${roomId}`);
 
     set((state) => ({
       isMultiplayer: true,
@@ -1107,11 +1113,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     }));
 
     // Listen for opponent moves and sync history + captured pieces locally.
-    onValue(gameRef, (snapshot) => {
+    fb.onValue(gameRef, (snapshot) => {
       applyRemoteSnapshot(snapshot.val() as RemoteGameSnapshot | null, get, (partial) => set(partial));
     });
     multiplayerUnsubscribe = () => {
-      off(gameRef);
+      fb.off(gameRef);
     };
 
     return roomId;
@@ -1121,12 +1127,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     detachMultiplayerListener();
 
     roomId = roomId.toUpperCase();
-    const gameRef = ref(rtdb, `games/${roomId}`);
 
+    let fb: MultiplayerFirebase;
     let data: (RemoteGameSnapshot & { status?: string; blackUid?: string | null }) | null = null;
     try {
-      await ensureMultiplayerAuth();
-      const snapshot = await getDb(gameRef);
+      fb = await getMultiplayerFirebase();
+      await ensureMultiplayerAuth(fb);
+      const gameRef = fb.ref(fb.rtdb, `games/${roomId}`);
+      const snapshot = await fb.get(gameRef);
       if (!snapshot.exists()) {
         get().setWizardMessage(`Room ${roomId} not found!`, 'sad');
         return false;
@@ -1160,11 +1168,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       return false;
     }
 
+    const gameRef = fb.ref(fb.rtdb, `games/${roomId}`);
     try {
       // Mark as joined without clobbering room metadata.
-      await updateDb(gameRef, {
+      await fb.update(gameRef, {
         status: 'playing',
-        blackUid: auth?.currentUser?.uid ?? null,
+        blackUid: fb.auth?.currentUser?.uid ?? null,
       });
     } catch (err) {
       console.error('Failed to mark room as playing:', err);
@@ -1197,11 +1206,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     }));
 
     // Listen for moves
-    onValue(gameRef, (snapshot) => {
+    fb.onValue(gameRef, (snapshot) => {
       applyRemoteSnapshot(snapshot.val() as RemoteGameSnapshot | null, get, (partial) => set(partial));
     });
     multiplayerUnsubscribe = () => {
-      off(gameRef);
+      fb.off(gameRef);
     };
 
     return true;
@@ -1210,8 +1219,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   leaveMultiplayerRoom: () => {
     const { roomId } = get();
     detachMultiplayerListener();
-    if (roomId && rtdb) {
-      updateDb(ref(rtdb, `games/${roomId}`), { status: 'closed' }).catch(() => {});
+    if (roomId) {
+      getMultiplayerFirebase()
+        .then((fb) => fb.update(fb.ref(fb.rtdb, `games/${roomId}`), { status: 'closed' }))
+        .catch(() => {});
     }
     set({
       isMultiplayer: false,

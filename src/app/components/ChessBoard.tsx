@@ -3,6 +3,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { Square } from 'chess.js';
 import { motion } from 'framer-motion';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { calculateTerritory } from '../../lib/territory';
 import styles from './ChessBoard.module.css';
@@ -39,7 +40,22 @@ export default function ChessBoard() {
     showHeatmap,
     lastMoveQuality,
     lastMoveQualityAt,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      chess: s.chess,
+      fen: s.fen,
+      selectedSquare: s.selectedSquare,
+      validMoves: s.validMoves,
+      lastMove: s.lastMove,
+      playerColor: s.playerColor,
+      aiThinking: s.aiThinking,
+      selectSquare: s.selectSquare,
+      currentTheme: s.currentTheme,
+      showHeatmap: s.showHeatmap,
+      lastMoveQuality: s.lastMoveQuality,
+      lastMoveQualityAt: s.lastMoveQualityAt,
+    }))
+  );
 
   // Flip board if playing as black
   const displayRanks = playerColor === 'b' ? [...RANKS].reverse() : RANKS;

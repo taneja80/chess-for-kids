@@ -6,7 +6,7 @@ Welcome to **Chess for Kids**! This is the magical chess academy where young kni
 
 ## 🌐 Where to Play
 
-You can play **Chess for Kids** right in your web browser. No download, no installer — just open the link:
+You can play **Chess for Kids** right in your web browser. No download required — and you can even install it to your home screen as a web app:
 
 👉 **<https://chess-for-kids-one.vercel.app>**
 
@@ -15,7 +15,7 @@ It works on:
 - 📱 **Phone or Tablet** — tap the squares to move pieces
 - 🌍 **Any modern browser** with JavaScript enabled
 
-> **Tip for parents:** the game runs entirely in the browser. The chess engine (Stockfish) runs locally — no data leaves the device — *except* when you choose to play a multiplayer game with a friend, which uses an online room code.
+> **Tip for parents:** the game runs locally in the browser with self‑hosted fonts and a local Stockfish chess engine. Your progress is saved in `localStorage` on the device — online traffic is only used when you choose to play a multiplayer game with a friend.
 
 ---
 
@@ -26,50 +26,40 @@ When you open the app, you'll see the **Medieval Chess Academy** landing page. F
 | Button | What it does |
 |---|---|
 | ⚔️ **Play Now!** | Jumps straight into a single‑player game against the AI |
-| 🎓 **Learn First** | Opens the **Tutorial** — meet every piece one at a time |
+| 🎓 **Learn First** | Opens the **Tutorial** — 13 interactive lessons |
 
-Below the buttons, you'll see:
-- A **showcase of all 6 chess pieces** (King, Queen, Rook, Bishop, Knight, Pawn) with their crowns and colors
-- A **"Why Kids Love It"** grid highlighting the Wizard Coach, difficulty levels, badges, gold coins, takebacks, and the tutorial
-- A **"Your Quest Begins"** roadmap (Tutorial → Battle AI → Earn Badges)
+Below the buttons, you'll see a **Player Profile** card (save your knight name and emoji), a showcase of all 6 chess pieces, the **"Why Kids Love It"** grid, and **"Your Quest Begins"** roadmap.
 
 ---
 
 ## 🎓 First Stop: The Tutorial
 
-If you've **never played chess before**, click **🎓 Learn First**. The Tutorial walks you through:
+If you're new to chess, click **🎓 Learn First** (or the **🎓 Tutorial** button in the `/game` header). There are **13 interactive lessons** saved automatically in your browser:
 
-1. **♟ The Pawn** — your foot soldier
-2. **♜ The Rook** — the castle tower
-3. **♞ The Knight** — the leaping warrior
-4. **♝ The Bishop** — the diagonal sage
-5. **♛ The Queen** — the most powerful piece
-6. **♚ The King** — the one you must protect
-
-For each piece, **Merlin** explains how it moves, highlights the squares it can reach, and lets you click to practice. There's no opponent in the Tutorial — it's a calm, friendly playground.
-
-When you're ready, head back to the home page and click **⚔️ Play Now!**.
+1. **The Kingdom (Board)** — files, ranks, and square coordinates
+2. **The King** · **The Queen** · **The Rook** · **The Bishop** · **The Knight** · **The Pawn**
+3. **Piece Values & Trading** — what every piece is worth
+4. **Castling** — tuck your King behind fortress walls
+5. **The Fork** — attack two pieces at once
+6. **The Pin** — freeze an enemy piece in place
+7. **Opening Principles** — start every game like a pro
+8. **Check & Checkmate** — how to win (and avoid stalemate!)
 
 ---
 
 ## 🎮 Your First Game
 
-Clicking **Play Now!** takes you to the **Battle Arena** (`/game`). You'll see:
+Clicking **Play Now!** takes you to the **Battle Arena** (`/game`). Across the top are **7 tabs**:
 
-- A big **8×8 chess board** in the center
-- A **Wizard Coach panel** with Merlin's portrait and a speech bubble
-- A **Sidebar** on the right with tabs across the top:
-  - **⚔️ Arena** — the main game
-  - **🗺️ Quests** — puzzle challenges
-  - **🏰 Endgame** — endgame training
-  - **📚 Openings** — opening practice
-  - **🛒 Armoury** — buy themes & knight avatars
-  - **🏆 Hall of Fame** — your trophy room
-- A **status bar** showing your gold coins, AI difficulty, and time spells
+- **⚔️ Battle Arena** — the main game vs AI or a friend
+- **🗺️ Quest Map** — tactical puzzles + today's 2× Daily Quest
+- **🛡️ Endgame Trainer** — 4 mating‑pattern drills
+- **📚 Openings** — 5 guided famous openings
+- **🪙 The Armoury** — spend gold on boards, wizard skins, and knight avatars
+- **🏆 Hall of Fame** — your avatar, rank, all‑time AI record, and 13 badges
+- **💾 Saved Games** — save and resume up to 50 local games with Coach Replay
 
-**You play White** by default (the pieces at the bottom). Click one of your pieces — Merlin will highlight every legal square it can move to. Click a highlighted square to move. Done!
-
-The **AI plays Black** and will respond automatically after a short "thinking" pause.
+**You play White** by default (the pieces at the bottom). Click one of your pieces — valid destinations light up. Click a highlighted square to move!
 
 ---
 
@@ -81,14 +71,13 @@ The **AI plays Black** and will respond automatically after a short "thinking" p
 | **Move** | Click a highlighted destination square |
 | **Cancel selection** | Click the same piece again, or any empty square |
 | **Undo last move** | Click **↩️ Takeback** in the controls |
-| **New game** | Click **🆕 New Game** |
+| **New game** | Click **⚔️ New Game** |
 | **Change AI level** | Pick Squire / Knight / Bishop / King in the sidebar |
-| **Toggle Territory Map** | Click 🔮 in the sidebar |
+| **Toggle Territory Map** | Click **🔮 Territory Map** in the sidebar |
+| **Toggle Sound** | Click **🔊 / 🔇** in the top header |
 
 ---
 
 ## ➡️ Next Page
-
-You know where to play and how to start a game. Now let's learn **how to actually play chess** the magical way — pieces, rules, and Merlin's vision powers.
 
 **[Continue to Page 2 — How to Play →](02-how-to-play.md)**

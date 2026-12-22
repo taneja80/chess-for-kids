@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { KNIGHT_AVATARS } from './ArmouryShop';
 import styles from './HallOfFame.module.css';
@@ -43,7 +44,18 @@ export default function HallOfFame() {
     dailyBestStreak,
     currentAvatar,
     playerProfile,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      goldCoins: s.goldCoins,
+      badges: s.badges,
+      lifetimeAiStats: s.lifetimeAiStats,
+      puzzleProgress: s.puzzleProgress,
+      dailyStreak: s.dailyStreak,
+      dailyBestStreak: s.dailyBestStreak,
+      currentAvatar: s.currentAvatar,
+      playerProfile: s.playerProfile,
+    }))
+  );
 
   const avatar = KNIGHT_AVATARS.find(a => a.id === (currentAvatar || 'squire')) || KNIGHT_AVATARS[0];
 

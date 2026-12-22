@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { PUZZLES } from '../../lib/gameData';
 import styles from './PuzzleControls.module.css';
@@ -25,7 +26,18 @@ export default function PuzzleControls({ onBackToMap }: PuzzleControlsProps) {
     exitPuzzleMode,
     usePuzzleHint,
     startPuzzle,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      activePuzzleId: s.activePuzzleId,
+      puzzleSolved: s.puzzleSolved,
+      puzzleHintsUsed: s.puzzleHintsUsed,
+      lastPuzzleReward: s.lastPuzzleReward,
+      resetActivePuzzle: s.resetActivePuzzle,
+      exitPuzzleMode: s.exitPuzzleMode,
+      usePuzzleHint: s.usePuzzleHint,
+      startPuzzle: s.startPuzzle,
+    }))
+  );
 
   const puzzle = PUZZLES.find((p) => p.id === activePuzzleId);
 

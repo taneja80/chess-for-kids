@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import styles from './ArmouryShop.module.css';
 
@@ -179,7 +180,23 @@ export default function ArmouryShop() {
     equipSkin,
     buyAvatar,
     equipAvatar,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      goldCoins: s.goldCoins,
+      unlockedThemes: s.unlockedThemes,
+      currentTheme: s.currentTheme,
+      unlockedSkins: s.unlockedSkins,
+      currentSkin: s.currentSkin,
+      unlockedAvatars: s.unlockedAvatars,
+      currentAvatar: s.currentAvatar,
+      buyTheme: s.buyTheme,
+      equipTheme: s.equipTheme,
+      buySkin: s.buySkin,
+      equipSkin: s.equipSkin,
+      buyAvatar: s.buyAvatar,
+      equipAvatar: s.equipAvatar,
+    }))
+  );
 
   const [activeTab, setActiveTab] = useState<'boards' | 'wizards' | 'avatars'>('boards');
   const [purchaseSparks, setPurchaseSparks] = useState<{ active: boolean; x: number; y: number }>({

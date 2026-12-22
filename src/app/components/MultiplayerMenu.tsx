@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import styles from './MultiplayerMenu.module.css';
 
@@ -11,7 +12,15 @@ export default function MultiplayerMenu() {
     createMultiplayerRoom,
     joinMultiplayerRoom,
     leaveMultiplayerRoom
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      isMultiplayer: s.isMultiplayer,
+      roomId: s.roomId,
+      createMultiplayerRoom: s.createMultiplayerRoom,
+      joinMultiplayerRoom: s.joinMultiplayerRoom,
+      leaveMultiplayerRoom: s.leaveMultiplayerRoom,
+    }))
+  );
 
   const [joinCode, setJoinCode] = useState('');
   const [isCreating, setIsCreating] = useState(false);

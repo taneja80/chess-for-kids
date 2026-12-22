@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import { OPENINGS } from '../../lib/openings';
 import { Square } from 'chess.js';
-import { initStockfish, getStockfishMove, terminateStockfish } from '../../lib/stockfish';
+import { getStockfishMove, terminateStockfish } from '../../lib/stockfish';
 import { initSound, isMuted, setMuted, unlock } from '../../lib/sounds';
 import { generateShareCard, downloadShareCard, copyShareCardToClipboard } from '../../lib/shareCard';
 import ChessBoard from '../components/ChessBoard';
@@ -14,21 +16,22 @@ import WizardCoach from '../components/WizardCoach';
 import GameControls from '../components/GameControls';
 import BadgesPanel from '../components/BadgesPanel';
 import CapturedPieces from '../components/CapturedPieces';
-import PiecePromotion from '../components/PiecePromotion';
-import TimeSpellModal from '../components/TimeSpellModal';
-import ArmouryShop from '../components/ArmouryShop';
-import HallOfFame from '../components/HallOfFame';
-import QuestMap from '../components/QuestMap';
 import PuzzleControls from '../components/PuzzleControls';
-import EndgameTrainer from '../components/EndgameTrainer';
-import OpeningTrainer from '../components/OpeningTrainer';
-import CoachReplay from '../components/CoachReplay';
-import SavedGamesPanel from '../components/SavedGamesPanel';
 import styles from './page.module.css';
+
+// Code-split secondary tabs and modals so initial `/game` load stays lean.
+const QuestMap = dynamic(() => import('../components/QuestMap'), { ssr: false });
+const EndgameTrainer = dynamic(() => import('../components/EndgameTrainer'), { ssr: false });
+const OpeningTrainer = dynamic(() => import('../components/OpeningTrainer'), { ssr: false });
+const ArmouryShop = dynamic(() => import('../components/ArmouryShop'), { ssr: false });
+const HallOfFame = dynamic(() => import('../components/HallOfFame'), { ssr: false });
+const SavedGamesPanel = dynamic(() => import('../components/SavedGamesPanel'), { ssr: false });
+const CoachReplay = dynamic(() => import('../components/CoachReplay'), { ssr: false });
+const PiecePromotion = dynamic(() => import('../components/PiecePromotion'), { ssr: false });
+const TimeSpellModal = dynamic(() => import('../components/TimeSpellModal'), { ssr: false });
 
 export default function GamePage() {
   const router = useRouter();
-  const stockfishReady = useRef(false);
   const [activeTab, setActiveTab] = useState<'arena' | 'quests' | 'endgame' | 'openings' | 'armoury' | 'halloffame' | 'saved'>('arena');
   const [soundOn, setSoundOn] = useState(true);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -50,7 +53,31 @@ export default function GamePage() {
     suggestedDifficulty,
     acceptSuggestedDifficulty,
     dismissSuggestion,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      chess: s.chess,
+      fen: s.fen,
+      phase: s.phase,
+      mode: s.mode,
+      playerColor: s.playerColor,
+      aiThinking: s.aiThinking,
+      difficulty: s.difficulty,
+      setAiThinking: s.setAiThinking,
+      newGame: s.newGame,
+      setWizardMessage: s.setWizardMessage,
+      moveHistory: s.moveHistory,
+      loadSavedData: s.loadSavedData,
+      pendingTimeSpell: s.pendingTimeSpell,
+      activeEndgameId: s.activeEndgameId,
+      exitEndgameMode: s.exitEndgameMode,
+      activeOpeningId: s.activeOpeningId,
+      openingStep: s.openingStep,
+      exitOpeningMode: s.exitOpeningMode,
+      suggestedDifficulty: s.suggestedDifficulty,
+      acceptSuggestedDifficulty: s.acceptSuggestedDifficulty,
+      dismissSuggestion: s.dismissSuggestion,
+    }))
+  );
 
   // ── Init sound system on first user interaction ──
   useEffect(() => {
@@ -103,14 +130,8 @@ export default function GamePage() {
     loadSavedData();
   }, [loadSavedData]);
 
-  // ── Init Stockfish on mount ────────────────
+  // ── Terminate lazy Stockfish worker on unmount ──
   useEffect(() => {
-    initStockfish()
-      .then(() => { stockfishReady.current = true; })
-      .catch(() => {
-        // Stockfish WASM not available — graceful fallback (random moves)
-        stockfishReady.current = false;
-      });
     return () => terminateStockfish();
   }, []);
 

@@ -1,111 +1,78 @@
-# 🌐 Page 3 — Multiplayer: Duel a Friend Online
+# ♟ Page 2 — How to Play
 
-Want to challenge a friend, a sibling, or a classmate? **Chess for Kids** has built‑in real‑time multiplayer. You don't need to install anything, sign up, or share emails — just a **6‑letter room code**.
-
----
-
-## 🚪 Find the Multiplayer Menu
-
-1. Open the app at <https://chess-for-kids-one.vercel.app>
-2. Click **⚔️ Play Now!** to enter the **Battle Arena**
-3. In the right sidebar, scroll to the **🌐 Play with a Friend** panel
-
-You'll see two options: **Create New Room** or **Join with a Code**.
+Chess is a battle between **two armies** — White and Black — on an **8×8 board**. Your mission: **trap the enemy King** so it has no legal escape. That's called **Checkmate**.
 
 ---
 
-## 🪄 Option A: Create a Room (you're the host)
+## 👑 Meet Your Army
 
-1. Click **🪄 Create New Room**
-2. The app instantly generates a 6‑letter **Room Code** (e.g. `KZQ4MX`) and shows it in big letters
-3. **Share that code** with your friend — text, WhatsApp, paper, shouting across the room — whatever works
-4. Wait for them to join. As soon as they do, the board comes alive and **you play as White**
-5. Make your first move — your friend will see it in real time
+Each side has 16 pieces. Click any piece in the game and Merlin highlights every square it can reach.
 
-> **Note:** The host is always White and moves first. The guest is Black.
+| Piece | Symbol | How it moves | Value |
+|---|---|---|---|
+| **King** | ♔ | One square in any direction (must stay safe!) | ∞ |
+| **Queen** | ♕ | Any direction, any distance | 9 |
+| **Rook** | ♖ | Straight lines (up/down/left/right) | 5 |
+| **Bishop** | ♗ | Diagonals only (stays on one color) | 3 |
+| **Knight** | ♘ | "L" shape (2+1) — jumps over other pieces! | 3 |
+| **Pawn** | ♙ | Forward 1 (or 2 on first move), captures diagonally, promotes on the far rank | 1 |
 
----
+### 🎁 Special Moves
+- **Castling** — King and Rook swap‑slide to safety in one move
+- **En passant** — a pawn can capture an opposing pawn that just dashed two squares past it
+- **Promotion** — push a pawn to the far rank to choose Queen, Rook, Bishop, or Knight
 
-## 🔑 Option B: Join a Room (your friend hosts)
-
-1. Ask your friend for their 6‑letter room code
-2. Type it into the **Enter Room Code** box (it's auto‑uppercased — case doesn't matter)
-3. Click **Join**
-4. You're in! You'll play as **Black** and move second after White's first move
-
----
-
-## ♟ Playing the Game
-
-Once both players have joined:
-
-- The board behaves exactly like a single‑player game
-- **You can only move on your turn** — the app locks the board when it's not your color
-- Moves sync **instantly** between both browsers (powered by Firebase Realtime DB)
-- The **Wizard Coach** narrates for both players
-- **Captured pieces, check warnings, and checkmate** all work the same way
-
-### Features available in multiplayer
-| Feature | Works in multiplayer? |
-|---|---|
-| Wizard Coach commentary | ✅ Yes |
-| Territory Map | ✅ Yes (each player sees their own perspective) |
-| Golden Shields / Red Crosshairs | ✅ Yes |
-| Takeback ↩️ | ❌ No (fair‑play — moves are final) |
-| Time Spells ⏳ | ❌ No (those are for AI games only) |
-| Change difficulty | ❌ N/A (no AI involved) |
+The app handles all legality automatically — illegal moves simply aren't allowed.
 
 ---
 
-## 🚪 Leaving a Game
+## 🎯 The Goal: Checkmate
 
-Either player can click **Leave Game** in the multiplayer panel to exit. The room is closed, and you can start a new one or switch to single‑player.
-
-If your friend disconnects (closes their tab, loses internet, etc.), you'll see a notification and can leave the room to start fresh.
-
----
-
-## 💡 Tips for a Great Multiplayer Match
-
-1. **Agree on a difficulty mindset** — pair up players of similar skill, or let the stronger one play with fewer pieces (a "handicap")
-2. **Keep the room code private** — anyone with the code can join your room, so don't post it publicly
-3. **Use voice chat** alongside the game for extra fun — call your friend on the phone while you play
-4. **Be a good sport** — even Merlin loses sometimes! Say "good game" at the end
-5. **No takebacks in multiplayer** — think before you click. This trains real‑game discipline
+- **Check** — the enemy King is under attack. The opponent *must* escape, block, or capture.
+- **Checkmate** — the King is in check with no legal escape. Game over, you win! 🏆
+- **Stalemate** — the side to move has no legal moves and is *not* in check. It's a draw.
+- **Draw** — also triggered by repetition, 50‑move rule, or insufficient material.
 
 ---
 
-## 🛠️ For Curious Kids & Parents — How It Works
+## 🔮 Merlin's Vision Powers
 
-When you create a room, the app writes a tiny entry to a **Firebase Realtime Database**:
-```
-rooms/
-  KZQ4MX/
-    host: <anonymous-id-1>
-    guest: <anonymous-id-2>
-    moves: ["e2e4", "e7e5", "g1f3", ...]
-    status: "active"
-```
-
-Both browsers **listen** to that entry. When one player makes a move, the move string (like `g1f3`) is pushed to the `moves` array. The other browser instantly sees the update and animates the piece. No personal info is stored — just anonymous IDs and the move list.
-
-Rooms are automatically cleaned up when both players leave.
+- **🟢🔴🟡 Territory Map** — shades squares green (you control), red (enemy controls), or yellow (contested).
+- **🛡️ Golden Shield Aura** — pulses around friendly pieces defended by another friendly piece.
+- **🎯 Red Target Crosshair** — warns you about friendly pieces attacked with zero defenders.
 
 ---
 
-## ❓ Troubleshooting
+## ⏳ Time Spells — The Anti‑Blunder Magic
 
-| Problem | Fix |
-|---|---|
-| "Room not found" when joining | Double‑check the code (no zeros vs O's). Ask your friend to re‑create the room. |
-| Board doesn't update after my friend moves | Check your internet connection. Refresh the page — your spot is held by the room code. |
-| Can't create a room at all | The app may be running without Firebase credentials. Multiplayer only works on the deployed site, not on `localhost` unless you've set up your own Firebase project. |
-| My move plays for me but my friend doesn't see it | Network blip — wait a few seconds, or have one of you leave & rejoin. |
+Every new game against the AI gives you **3 Time Spells**:
+
+1. If you hang a valuable piece (Knight+) or walk into mate‑in‑1, Merlin's **Temporal Foresight** warning pops up.
+2. Click **⏳ Cast Time Spell** to preview the AI's reply for 2 seconds and rewind your move (uses 1 charge).
+3. Click **⚔️ No, I am Brave!** to let the AI punish your move and play on.
+
+---
+
+## ↩️ Takebacks & Switching Colors
+
+- Click **↩️ Takeback** in single‑player games to undo your last turn (and the AI's reply). Not available in multiplayer, puzzles, or opening lessons.
+- Switching between **♔ White** and **♚ Black** after moves have been played cleanly starts a fresh game from your chosen side.
+
+---
+
+## ⚔️ Choosing Your AI Difficulty
+
+| Level | Strength | Best for |
+|---|---|---|
+| 🛡️ **Squire** | Friendly random legal moves | Total beginners |
+| 🦄 **Knight** | Stockfish depth 3 (Skill 5) | Once you know the rules |
+| ⛪ **Bishop** | Stockfish depth 6 (Skill 10) | Confident players |
+| 👑 **King** | Stockfish depth 12 (Skill 20) | Brave apprentices only |
+
+**Adaptive Difficulty:** Merlin tracks your recent vs‑AI results and suggests stepping up after 3 consecutive wins (or gently stepping down after tough losses).
 
 ---
 
 ## ➡️ Next Page
 
-You can now play solo OR with a friend. Time to talk about **rewards** — the gold, badges, knight avatars, and the legendary Hall of Fame.
-
-**[Continue to Page 4 — Quests, Badges & the Armoury →](04-quests-and-rewards.md)**
+**[Continue to Page 3 — Multiplayer →](03-multiplayer.md)**

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
 import styles from './CapturedPieces.module.css';
 
@@ -48,7 +49,13 @@ function PieceStack({ pieces, pieceClass, emptyText }: StackProps) {
 }
 
 export default function CapturedPieces() {
-  const { capturedPieces, playerColor, isMultiplayer } = useGameStore();
+  const { capturedPieces, playerColor, isMultiplayer } = useGameStore(
+    useShallow((s) => ({
+      capturedPieces: s.capturedPieces,
+      playerColor: s.playerColor,
+      isMultiplayer: s.isMultiplayer,
+    }))
+  );
 
   const myCaptures = capturedPieces[playerColor];
   const aiCaptures = capturedPieces[playerColor === 'w' ? 'b' : 'w'];
