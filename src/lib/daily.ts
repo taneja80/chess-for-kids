@@ -9,9 +9,10 @@ export function getTodayDateStr(): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Days-since-epoch for streak math (timezone-independent enough for kids). */
+/** Days-since-epoch for streak math using UTC so DST transitions never break streaks. */
 function daysSinceEpoch(dateStr: string): number {
-  return Math.floor(new Date(dateStr + 'T00:00:00').getTime() / 86_400_000);
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return Math.floor(Date.UTC(y, (m || 1) - 1, d || 1) / 86_400_000);
 }
 
 /** Deterministic puzzle pick — same day always yields same puzzle. */

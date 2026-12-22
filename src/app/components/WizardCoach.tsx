@@ -13,7 +13,7 @@ const SKIN_CONFIGS: Record<string, { label: string; emoji: string; color: string
 };
 
 export default function WizardCoach() {
-  const { wizardMessage, wizardEmotion, resetWizard, currentSkin, currentAvatar } = useGameStore();
+  const { wizardMessage, wizardEmotion, resetWizard, currentSkin, currentAvatar, playerProfile } = useGameStore();
   const [visible, setVisible] = useState(false);
   const [displayMsg, setDisplayMsg] = useState<string | null>(null);
 
@@ -24,15 +24,17 @@ export default function WizardCoach() {
         setVisible(true);
       };
       const tick = setTimeout(run, 0);
+      let resetTimer: ReturnType<typeof setTimeout> | null = null;
 
       const timer = setTimeout(() => {
         setVisible(false);
-        setTimeout(resetWizard, 400);
+        resetTimer = setTimeout(resetWizard, 400);
       }, 5000);
 
       return () => {
         clearTimeout(tick);
         clearTimeout(timer);
+        if (resetTimer) clearTimeout(resetTimer);
       };
     }
   }, [wizardMessage, resetWizard]);
@@ -64,7 +66,9 @@ export default function WizardCoach() {
         <span className={styles.playerEmoji}>{avatar.emoji}</span>
         <div className={styles.playerInfo}>
           <span className={styles.playerLabel}>You play as</span>
-          <span className={styles.playerName} style={{ color: avatar.color }}>{avatar.name}</span>
+          <span className={styles.playerName} style={{ color: avatar.color }}>
+            {playerProfile?.name || avatar.name}
+          </span>
         </div>
       </div>
 

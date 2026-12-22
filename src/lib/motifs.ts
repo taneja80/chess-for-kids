@@ -112,7 +112,55 @@ function detectPinOrSkewer(
   return null;
 }
 
-/** Number of valuable enemy pieces the moved piece now attacks directly. */
+/** Find the square of the given color's King. */
+function findKingSquare(chess: Chess, color: 'w' | 'b'): Square | null {
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (cell && cell.type === 'k' && cell.color === color) {
+        return (String.fromCharCode(97 + c) + (8 - r)) as Square;
+      }
+    }
+  }
+  return null;
+}
+
+/** Check directly if the piece on `from` geometrically attacks `target` (ignoring pins; handles Kings for forks). */
+function pieceAttacksSquare(chess: Chess, from: Square, target: Square): boolean {
+  const piece = chess.get(from);
+  if (!piece) return false;
+  const f1 = from.charCodeAt(0) - 97;
+  const r1 = parseInt(from[1], 10) - 1;
+  const f2 = target.charCodeAt(0) - 97;
+  const r2 = parseInt(target[1], 10) - 1;
+  const df = f2 - f1;
+  const dr = r2 - r1;
+  if (df === 0 && dr === 0) return false;
+
+  if (piece.type === 'p') {
+    const dir = piece.color === 'w' ? 1 : -1;
+    return dr === dir && Math.abs(df) === 1;
+  }
+  if (piece.type === 'n') {
+    const adf = Math.abs(df);
+    const adr = Math.abs(dr);
+    return (adf === 1 && adr === 2) || (adf === 2 && adr === 1);
+  }
+  if (piece.type === 'k') {
+    return Math.abs(df) <= 1 && Math.abs(dr) <= 1;
+  }
+  const dirs = SLIDING_DIRS[piece.type];
+  if (!dirs) return false;
+  const stepF = df === 0 ? 0 : df > 0 ? 1 : -1;
+  const stepR = dr === 0 ? 0 : dr > 0 ? 1 : -1;
+  if (!dirs.some(([dF, dR]) => dF === stepF && dR === stepR)) return false;
+  if (stepF !== 0 && stepR !== 0 && Math.abs(df) !== Math.abs(dr)) return false;
+  const hit = rayCast(chess, from, stepF, stepR);
+  return hit !== null && hit.square === target;
+}
+
+/** Number of valuable enemy pieces the moved piece now attacks directly (including the enemy King). */
 function attackedByMover(chess: Chess, square: Square, attackerColor: 'w' | 'b'): { sq: Square; piece: string; value: number }[] {
   const enemies = attackedEnemies(chess, attackerColor);
   const out: { sq: Square; piece: string; value: number }[] = [];
@@ -122,6 +170,14 @@ function attackedByMover(chess: Chess, square: Square, attackerColor: 'w' | 'b')
       if (tgt) {
         out.push({ sq, piece: tgt.type, value: PIECE_VALUES[tgt.type] ?? 0 });
       }
+    }
+  }
+  // chess.js never generates King-capture moves, so detect checks directly for Royal Forks.
+  if (chess.isCheck()) {
+    const enemyColor = attackerColor === 'w' ? 'b' : 'w';
+    const kingSq = findKingSquare(chess, enemyColor);
+    if (kingSq && !out.some(t => t.sq === kingSq) && pieceAttacksSquare(chess, square, kingSq)) {
+      out.push({ sq: kingSq, piece: 'k', value: PIECE_VALUES.k });
     }
   }
   return out;
@@ -188,8 +244,6 @@ export function detectMotif(
   // Cheap heuristic: look at all our other pieces' attacks; if any new valuable target appears
   // because of the move, call it a discovered attack.
   {
-    const beforeAttacks = attackedByMover(chessBefore, move.from as Square, playerColor); // ignored — used to scaffold types
-    void beforeAttacks;
     const afterEnemies = attackedEnemies(chessAfter, playerColor);
     const beforeEnemies = attackedEnemies(chessBefore, playerColor);
     for (const [sq, attackers] of afterEnemies.entries()) {

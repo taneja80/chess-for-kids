@@ -77,13 +77,6 @@ export default function ChessBoard() {
 
   return (
     <div className={styles.boardWrapper} aria-label="Chess board" data-board-theme={currentTheme}>
-      {/* Rank labels (left) */}
-      <div className={styles.rankLabels}>
-        {displayRanks.map(rank => (
-          <span key={rank} className={styles.rankLabel}>{rank}</span>
-        ))}
-      </div>
-
       <div className={styles.boardContainer}>
         <div className={styles.board}>
           {displayRanks.map((rank, ri) =>
@@ -163,7 +156,7 @@ export default function ChessBoard() {
                   {/* Chess piece */}
                   {pieceKey && (
                     <motion.span
-                      key={`${square}-${pieceKey}-${lastMoveQualityAt}`}
+                      key={isLastMoveTo ? `${square}-${pieceKey}-${lastMoveQualityAt}` : `${square}-${pieceKey}`}
                       className={[
                         styles.piece,
                         piece?.color === 'w' ? styles.whitePiece : styles.blackPiece,
@@ -221,15 +214,6 @@ export default function ChessBoard() {
             </div>
           </div>
         )}
-      </div>
-
-      {/* File labels (bottom) — uppercase like a real chess board ledger */}
-      <div className={styles.fileLabelsRow}>
-        <div className={styles.fileLabels}>
-          {displayFiles.map(file => (
-            <span key={file} className={styles.fileLabel}>{file.toUpperCase()}</span>
-          ))}
-        </div>
       </div>
     </div>
   );

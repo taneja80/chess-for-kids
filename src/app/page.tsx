@@ -20,7 +20,7 @@ const FEATURES = [
   },
   {
     icon: '🏆',
-    title: '12 Achievements',
+    title: '13 Achievements',
     description: 'Earn badges like "Dragon Slayer" and "Castle Builder" as you master the game.',
   },
   {
@@ -183,7 +183,7 @@ export default function HomePage() {
 
       {/* ── Footer ──────────────────────────── */}
       <footer className={styles.footer}>
-        <p>♟ Chess for Kids — Medieval Chess Academy © 2025</p>
+        <p>♟ Chess for Kids — Medieval Chess Academy © 2026</p>
       </footer>
     </div>
   );

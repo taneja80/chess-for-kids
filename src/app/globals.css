@@ -30,8 +30,10 @@
 
   /* Fonts */
   --font-title: 'Cinzel', serif;
+  --font-display: 'Cinzel', serif;
   --font-body: 'Crimson Pro', serif;
   --font-ui: 'Inter', sans-serif;
+  --clr-bg-card: #231640;
 
   /* Borders & shadows */
   --border-gold: 2px solid var(--gold-dark);
@@ -113,7 +115,28 @@ h1, h2, h3, h4 {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  text-decoration: none;
   transition: all 0.2s ease;
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #c9a227, #f5c518, #fde06a);
+  color: #1a1714;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgba(245, 197, 24, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.btn-gold:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(245, 197, 24, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  filter: brightness(1.06);
+}
+.btn-gold:active:not(:disabled) {
+  transform: translateY(0);
+}
+.btn-gold:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
 }
 
 .btn-primary {

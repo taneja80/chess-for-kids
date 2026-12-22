@@ -37,26 +37,27 @@ export default function HallOfFame() {
   const {
     goldCoins,
     badges,
-    aiRecord,
+    lifetimeAiStats,
     puzzleProgress,
     dailyStreak,
     dailyBestStreak,
     currentAvatar,
+    playerProfile,
   } = useGameStore();
 
   const avatar = KNIGHT_AVATARS.find(a => a.id === (currentAvatar || 'squire')) || KNIGHT_AVATARS[0];
 
   const rows: DifficultyRow[] = useMemo(() => {
     return DIFFICULTY_META.map(meta => {
-      const results = aiRecord?.[meta.id] || [];
-      const wins   = results.filter(r => r === 'w').length;
-      const losses = results.filter(r => r === 'l').length;
-      const draws  = results.filter(r => r === 'd').length;
-      const total  = results.length;
+      const stats = lifetimeAiStats?.[meta.id] || { w: 0, l: 0, d: 0 };
+      const wins   = stats.w;
+      const losses = stats.l;
+      const draws  = stats.d;
+      const total  = wins + losses + draws;
       const winRate = total > 0 ? Math.round((wins / total) * 100) : 0;
       return { id: meta.id, name: meta.name, emoji: meta.emoji, wins, losses, draws, total, winRate };
     });
-  }, [aiRecord]);
+  }, [lifetimeAiStats]);
 
   const totalWins = rows.reduce((s, r) => s + r.wins, 0);
   const totalGames = rows.reduce((s, r) => s + r.total, 0);
@@ -80,7 +81,9 @@ export default function HallOfFame() {
           <span>{avatar.emoji}</span>
         </div>
         <div className={styles.playerMeta}>
-          <h3 className={styles.playerName} style={{ color: avatar.color }}>{avatar.name}</h3>
+          <h3 className={styles.playerName} style={{ color: avatar.color }}>
+            {playerProfile?.name || avatar.name}
+          </h3>
           <p className={styles.playerTitle}>{avatar.title}</p>
           <p className={styles.playerRank}>
             <strong>{rankEmoji} {rank}</strong> · {totalWins} wins across {totalGames} games
@@ -148,7 +151,7 @@ export default function HallOfFame() {
           <span><span className={styles.legendDot} style={{ background: '#22c55e' }} /> Wins</span>
           <span><span className={styles.legendDot} style={{ background: '#94a3b8' }} /> Draws</span>
           <span><span className={styles.legendDot} style={{ background: '#ef4444' }} /> Losses</span>
-          <span style={{ marginLeft: 'auto' }}>Last 5 results per opponent</span>
+          <span style={{ marginLeft: 'auto' }}>All-time record vs AI</span>
         </div>
       </div>
 

@@ -48,7 +48,7 @@ function PieceStack({ pieces, pieceClass, emptyText }: StackProps) {
 }
 
 export default function CapturedPieces() {
-  const { capturedPieces, playerColor } = useGameStore();
+  const { capturedPieces, playerColor, isMultiplayer } = useGameStore();
 
   const myCaptures = capturedPieces[playerColor];
   const aiCaptures = capturedPieces[playerColor === 'w' ? 'b' : 'w'];
@@ -86,7 +86,7 @@ export default function CapturedPieces() {
       </div>
 
       <div className={styles.row}>
-        <span className={styles.label}>AI</span>
+        <span className={styles.label}>{isMultiplayer ? 'FRIEND' : 'AI'}</span>
         <PieceStack pieces={aiCaptures} pieceClass={aiPieceClass} emptyText="No trophies yet" />
       </div>
     </div>

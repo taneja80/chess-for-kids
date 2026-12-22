@@ -3,7 +3,8 @@
 import { create } from 'zustand';
 import { Chess, Move, Square } from 'chess.js';
 import { Difficulty } from './stockfish';
-import { rtdb } from './firebase';
+import { rtdb, auth } from './firebase';
+import { signInAnonymously } from 'firebase/auth';
 import { ref, set as setDb, onValue, get as getDb, update as updateDb, off } from 'firebase/database';
 import { PUZZLES } from './gameData';
 import { ENDGAME_DRILLS, EndgameDrill } from './endgameDrills';
@@ -139,7 +140,15 @@ export interface GameState {
 
   // Adaptive Difficulty — track last 5 results per AI level and a current suggestion.
   aiRecord: Record<Difficulty, ('w' | 'l' | 'd')[]>;
+  lifetimeAiStats: Record<Difficulty, { w: number; l: number; d: number }>;
   suggestedDifficulty: Difficulty | null;
+
+  // Monotonic counter incremented on every game reset/mode switch to cancel stale timers/AI replies.
+  gameVersion: number;
+
+  // Track completed openings & last puzzle reward (prevents infinite gold farming + fixes reward badge).
+  completedOpenings: Record<string, boolean>;
+  lastPuzzleReward: number;
 
   // Player Profile & Saved Games
   playerProfile: PlayerProfile | null;
@@ -193,7 +202,7 @@ export interface GameState {
   deleteSavedGame:    (id: string) => void;
 
   // Multiplayer Actions
-  createMultiplayerRoom: () => Promise<string>;
+  createMultiplayerRoom: () => Promise<string | null>;
   joinMultiplayerRoom: (roomId: string) => Promise<boolean>;
   leaveMultiplayerRoom: () => void;
 }
@@ -224,6 +233,41 @@ const detachMultiplayerListener = () => {
   if (multiplayerUnsubscribe) {
     multiplayerUnsubscribe();
     multiplayerUnsubscribe = null;
+  }
+};
+
+// Derive captured pieces from a move list so takeback, Time Spell, and loaded PGNs stay exact.
+const deriveCapturedPieces = (moves: Move[]): CapturedPieces => {
+  const captured: CapturedPieces = { w: [], b: [] };
+  for (const m of moves) {
+    if (m.captured) {
+      captured[m.color].push(m.captured);
+    }
+  }
+  return captured;
+};
+
+// Cryptographically random 6-character room code without ambiguous 0/O/1/I/L characters.
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const generateRoomCode = (): string => {
+  const bytes = new Uint8Array(6);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
+};
+
+// Best-effort anonymous Firebase sign-in before RTDB operations.
+// Non-fatal if anonymous auth is disabled on the Firebase project.
+const ensureMultiplayerAuth = async (): Promise<void> => {
+  try {
+    if (auth && !auth.currentUser) {
+      await signInAnonymously(auth);
+    }
+  } catch (err) {
+    console.warn('Anonymous Firebase auth unavailable; proceeding without auth:', err);
   }
 };
 
@@ -276,7 +320,8 @@ const applyRemoteSnapshot = (
     if (appliedMove.captured) {
       captured[appliedMove.color].push(appliedMove.captured);
     }
-    setState({
+
+    const updatePayload: Partial<GameState> = {
       fen: data.fen,
       chess,
       lastMove: {
@@ -288,12 +333,43 @@ const applyRemoteSnapshot = (
       capturedPieces: captured,
       selectedSquare: null,
       validMoves: [],
-    });
+    };
+
+    if (chess.isCheckmate()) {
+      const playerWon = appliedMove.color === state.playerColor;
+      if (playerWon) playCheckmate(); else playLoss();
+      updatePayload.phase = 'gameover';
+      updatePayload.wizardMessage = playerWon
+        ? (pickWizardLine('first_checkmate') || '🏆 CHECKMATE! You win!')
+        : (pickWizardLine('game_lose') || '😔 Checkmate! Your friend wins this time!');
+      updatePayload.wizardEmotion = playerWon ? 'excited' : 'sad';
+    } else if (chess.isDraw()) {
+      updatePayload.phase = 'gameover';
+      updatePayload.wizardMessage = pickWizardLine('draw') || '🤝 A valiant draw! Both armies fought with honour.';
+      updatePayload.wizardEmotion = 'happy';
+    } else if (chess.isCheck()) {
+      playCheck();
+      if (chess.turn() === state.playerColor) {
+        updatePayload.wizardMessage = pickWizardLine('check_warning') || '⚠️ Watch out! Your King is in check!';
+        updatePayload.wizardEmotion = 'warning';
+      }
+    } else if (appliedMove.captured) {
+      playCapture();
+    } else {
+      playMove();
+    }
+
+    setState(updatePayload);
   } else {
-    // Hard resync — rebuild from FEN. We lose derived moveHistory rather
-    // than risk showing a corrupt board.
-    const fresh = new Chess(data.fen);
-    setState({
+    // Hard resync — rebuild from FEN. Guard against malformed remote FENs.
+    let fresh: Chess;
+    try {
+      fresh = new Chess(data.fen);
+    } catch {
+      console.error('Ignored invalid remote FEN:', data.fen);
+      return;
+    }
+    const resyncPayload: Partial<GameState> = {
       fen: data.fen,
       chess: fresh,
       lastMove: data.lastMove
@@ -303,7 +379,11 @@ const applyRemoteSnapshot = (
       moveHistory: [],
       selectedSquare: null,
       validMoves: [],
-    });
+    };
+    if (fresh.isCheckmate() || fresh.isDraw()) {
+      resyncPayload.phase = 'gameover';
+    }
+    setState(resyncPayload);
   }
 };
 
@@ -324,6 +404,8 @@ interface LocalStoragePayload {
   dailyBestStreak?: number;
   lastDailyDate?: string | null;
   aiRecord?: Record<string, ('w' | 'l' | 'd')[]>;
+  lifetimeAiStats?: Record<string, { w: number; l: number; d: number }>;
+  completedOpenings?: Record<string, boolean>;
   playerProfile?: PlayerProfile | null;
   savedGames?: SavedGame[];
 }
@@ -345,6 +427,8 @@ const saveToLocalStorage = (state: LocalStoragePayload) => {
         dailyBestStreak: state.dailyBestStreak ?? 0,
         lastDailyDate: state.lastDailyDate ?? null,
         aiRecord: state.aiRecord ?? {},
+        lifetimeAiStats: state.lifetimeAiStats ?? {},
+        completedOpenings: state.completedOpenings ?? {},
         playerProfile: state.playerProfile ?? null,
         savedGames: state.savedGames ?? [],
       }));
@@ -422,7 +506,17 @@ export const useGameStore = create<GameState>((set, get) => ({
   lastDailyDate: null,
 
   aiRecord: { squire: [], knight: [], bishop: [], king: [] },
+  lifetimeAiStats: {
+    squire: { w: 0, l: 0, d: 0 },
+    knight: { w: 0, l: 0, d: 0 },
+    bishop: { w: 0, l: 0, d: 0 },
+    king:   { w: 0, l: 0, d: 0 },
+  },
   suggestedDifficulty: null,
+
+  gameVersion: 0,
+  completedOpenings: {},
+  lastPuzzleReward: 0,
 
   // ── Select / click square ──────────────────
   selectSquare: (square) => {
@@ -587,18 +681,33 @@ export const useGameStore = create<GameState>((set, get) => ({
 
           const nextStep = opening.steps[nextIdx];
           if (!nextStep) {
-            // Opening complete — reward the player.
-            get().addCoins(opening.reward);
+            // Opening complete — reward the player once per opening.
+            const alreadyCompleted = !!get().completedOpenings[opening.id];
+            if (!alreadyCompleted) {
+              set((state) => {
+                const updated = { ...state.completedOpenings, [opening.id]: true };
+                const nextState = { ...state, completedOpenings: updated };
+                saveToLocalStorage(nextState);
+                return { completedOpenings: updated };
+              });
+              get().addCoins(opening.reward);
+            }
+            const completionVersion = get().gameVersion;
             setTimeout(() => {
+              if (get().gameVersion !== completionVersion) return;
               get().setWizardMessage(
-                `🎓 ${opening.name} mastered! +${opening.reward} gold. Try another opening to grow your repertoire!`,
+                alreadyCompleted
+                  ? `🎓 ${opening.name} complete! Great practice — reward was already claimed.`
+                  : `🎓 ${opening.name} mastered! +${opening.reward} gold. Try another opening to grow your repertoire!`,
                 'excited'
               );
             }, 1400);
           } else if (nextStep.color !== playerColor) {
             // Auto-play the opponent's book reply after a short pause.
+            const replyVersion = get().gameVersion;
             setTimeout(() => {
               const cur = get();
+              if (cur.gameVersion !== replyVersion) return;
               if (cur.mode !== 'opening' || cur.activeOpeningId !== opening.id) return;
               let bookMove: Move | null = null;
               try {
@@ -630,8 +739,8 @@ export const useGameStore = create<GameState>((set, get) => ({
           const isDaily =
             puzzle.id === getDailyPuzzleId(today) &&
             get().lastDailyDate !== today;
-          const bonus = isDaily ? puzzle.reward : 0;
-          const totalReward = puzzle.reward + bonus;
+          const alreadySolved = !!get().puzzleProgress[puzzle.id];
+          const totalReward = isDaily ? puzzle.reward * 2 : (alreadySolved ? 0 : puzzle.reward);
 
           set((state) => {
             const updatedProgress = { ...state.puzzleProgress, [puzzle.id]: true };
@@ -644,6 +753,7 @@ export const useGameStore = create<GameState>((set, get) => ({
               goldCoins: state.goldCoins + totalReward,
               puzzleProgress: updatedProgress,
               puzzleSolved: true,
+              lastPuzzleReward: totalReward,
               dailyStreak: newStreak,
               dailyBestStreak: newBest,
               lastDailyDate: isDaily ? today : state.lastDailyDate,
@@ -652,18 +762,22 @@ export const useGameStore = create<GameState>((set, get) => ({
             return newState;
           });
           playCheckmate();
-          playCoins(isDaily ? 4 : 2);
+          if (totalReward > 0) playCoins(isDaily ? 4 : 2);
           if (isDaily) {
             get().setWizardMessage(
-              `🔥 Daily Quest complete! Streak: ${get().dailyStreak}. Bonus ${bonus} gold — total ${totalReward}!`,
+              `🔥 Daily Quest complete! Streak: ${get().dailyStreak}. Bonus ${puzzle.reward} gold — total ${totalReward}!`,
               'excited'
             );
+          } else if (alreadySolved) {
+            get().setWizardMessage(`✅ Quest solved again! Nice practice — gold reward was already claimed.`, 'happy');
           } else {
             get().setWizardMessage(`🏆 Quest Complete! Excellent move! You earned ${totalReward} gold coins!`, 'excited');
           }
         } else {
+          const puzzleVersion = get().gameVersion;
           get().setWizardMessage('❌ Not quite! That was not the winning move. Try again!', 'warning');
           setTimeout(() => {
+            if (get().gameVersion !== puzzleVersion) return;
             if (get().mode === 'puzzle' && get().activePuzzleId === puzzle.id && !get().puzzleSolved) {
               get().resetActivePuzzle();
             }
@@ -687,94 +801,108 @@ export const useGameStore = create<GameState>((set, get) => ({
       }).catch(e => console.error("Firebase sync error:", e));
     }
 
-    // ── Badge triggers ────────────────
+    // ── Badge triggers (player moves only!) ────────────────
     const { earnBadge, addCoins, setWizardMessage, badges } = get();
+    const isPlayerMove = move.color === playerColor;
+    const playerMoves = newMoveHistory.filter(m => m.color === playerColor);
 
-    if (newMoveHistory.length === 1 && !badges.find(b => b.id === 'first_move')?.earned) {
-      earnBadge('first_move');
-      addCoins(5);
-    }
-    if (move.captured && !badges.find(b => b.id === 'first_capture')?.earned) {
-      earnBadge('first_capture');
-      addCoins(10);
-      setWizardMessage(pickWizardLine('first_capture') || '⚔️ First blood! You captured your first piece!', 'excited');
-    }
-    if (move.captured === 'q' && !badges.find(b => b.id === 'queen_capture')?.earned) {
-      earnBadge('queen_capture');
-      addCoins(50);
-      setWizardMessage(pickWizardLine('queen_capture') || '🐉 You slew the Dragon Queen! LEGENDARY move!', 'excited');
-    }
-    if (move.flags.includes('k') || move.flags.includes('q')) {
-      if (!badges.find(b => b.id === 'first_castle')?.earned) {
-        earnBadge('first_castle');
-        addCoins(15);
-        setWizardMessage(pickWizardLine('first_castle') || '🏰 Brilliant! Your castle walls grow stronger!', 'excited');
+    if (isPlayerMove) {
+      if (playerMoves.length === 1 && !badges.find(b => b.id === 'first_move')?.earned) {
+        earnBadge('first_move');
+        addCoins(5);
       }
-    }
-    if (chess.isCheck() && !badges.find(b => b.id === 'first_check')?.earned) {
-      earnBadge('first_check');
-      addCoins(20);
-      setWizardMessage(pickWizardLine('first_check') || '👑 The enemy King trembles before you!', 'excited');
-    }
-    if (move.flags.includes('p') && !badges.find(b => b.id === 'pawn_promote')?.earned) {
-      earnBadge('pawn_promote');
-      addCoins(30);
-      setWizardMessage(pickWizardLine('pawn_promote') || '✨ Your brave pawn ascends to royalty!', 'excited');
-    }
-    if (newMoveHistory.length >= 10 && !badges.find(b => b.id === 'survive_10')?.earned) {
-      earnBadge('survive_10');
-      addCoins(10);
-    }
-    if (chess.isCheckmate() && !badges.find(b => b.id === 'first_checkmate')?.earned) {
-      earnBadge('first_checkmate');
-      addCoins(100);
-      setWizardMessage(pickWizardLine('first_checkmate') || '🏆 CHECKMATE! You are a true Grand Master!', 'excited');
-      // Scholar's mate check — 4 moves or fewer for current player
-      const playerMoves = newMoveHistory.filter(m => m.color === playerColor);
-      if (playerMoves.length <= 4 && !badges.find(b => b.id === 'scholar_mate')?.earned) {
-        earnBadge('scholar_mate');
-        addCoins(75);
+      if (move.captured && !badges.find(b => b.id === 'first_capture')?.earned) {
+        earnBadge('first_capture');
+        addCoins(10);
+        setWizardMessage(pickWizardLine('first_capture') || '⚔️ First blood! You captured your first piece!', 'excited');
       }
-      // Beat AI badges
-      if (get().mode === 'vs-ai') {
-        const aiId =
-          difficulty === 'squire' ? 'beat_ai_squire' :
-          difficulty === 'knight' ? 'beat_ai_knight' :
-          difficulty === 'bishop' ? 'beat_ai_bishop' :
-          difficulty === 'king'   ? 'beat_ai_king'   : null;
-        if (aiId && !badges.find(b => b.id === aiId)?.earned) {
-          earnBadge(aiId);
-          addCoins(50);
+      if (move.captured === 'q' && !badges.find(b => b.id === 'queen_capture')?.earned) {
+        earnBadge('queen_capture');
+        addCoins(50);
+        setWizardMessage(pickWizardLine('queen_capture') || '🐉 You slew the Dragon Queen! LEGENDARY move!', 'excited');
+      }
+      if (move.flags.includes('k') || move.flags.includes('q')) {
+        if (!badges.find(b => b.id === 'first_castle')?.earned) {
+          earnBadge('first_castle');
+          addCoins(15);
+          setWizardMessage(pickWizardLine('first_castle') || '🏰 Brilliant! Your castle walls grow stronger!', 'excited');
         }
       }
+      if (chess.isCheck() && !badges.find(b => b.id === 'first_check')?.earned) {
+        earnBadge('first_check');
+        addCoins(20);
+        setWizardMessage(pickWizardLine('first_check') || '👑 The enemy King trembles before you!', 'excited');
+      }
+      if (move.flags.includes('p') && !badges.find(b => b.id === 'pawn_promote')?.earned) {
+        earnBadge('pawn_promote');
+        addCoins(30);
+        setWizardMessage(pickWizardLine('pawn_promote') || '✨ Your brave pawn ascends to royalty!', 'excited');
+      }
+      if (playerMoves.length >= 10 && !badges.find(b => b.id === 'survive_10')?.earned) {
+        earnBadge('survive_10');
+        addCoins(10);
+      }
+    }
 
-      // Endgame drill completion reward
-      if (get().mode === 'endgame' && get().activeEndgameId) {
-        const drill = ENDGAME_DRILLS.find(d => d.id === get().activeEndgameId);
-        if (drill) {
-          const playerMovesUsed = newMoveHistory.filter(m => m.color === playerColor).length;
-          const onPar = playerMovesUsed <= drill.parMoves;
-          const reward = onPar ? drill.reward * 2 : drill.reward;
-          addCoins(reward);
-          setWizardMessage(
-            onPar
-              ? `${drill.icon} Perfect! Completed in ${playerMovesUsed} moves (par ${drill.parMoves}) — bonus 2× gold: ${reward} coins!`
-              : `${drill.icon} Drill complete in ${playerMovesUsed} moves — ${reward} gold earned!`,
-            'excited'
-          );
+    // ── Checkmate / Game Over handling (ALWAYS runs, not gated on first_checkmate!) ──
+    if (chess.isCheckmate()) {
+      const playerWon = isPlayerMove;
+      if (playerWon) {
+        if (!badges.find(b => b.id === 'first_checkmate')?.earned) {
+          earnBadge('first_checkmate');
+          addCoins(100);
         }
+        setWizardMessage(pickWizardLine('first_checkmate') || '🏆 CHECKMATE! You are a true Grand Master!', 'excited');
+
+        // Scholar's mate check — 4 moves or fewer for the player
+        if (playerMoves.length <= 4 && !badges.find(b => b.id === 'scholar_mate')?.earned) {
+          earnBadge('scholar_mate');
+          addCoins(75);
+        }
+
+        // Beat AI badges
+        if (get().mode === 'vs-ai') {
+          const aiId =
+            difficulty === 'squire' ? 'beat_ai_squire' :
+            difficulty === 'knight' ? 'beat_ai_knight' :
+            difficulty === 'bishop' ? 'beat_ai_bishop' :
+            difficulty === 'king'   ? 'beat_ai_king'   : null;
+          if (aiId && !badges.find(b => b.id === aiId)?.earned) {
+            earnBadge(aiId);
+            addCoins(50);
+          }
+        }
+
+        // Endgame drill completion reward
+        if (get().mode === 'endgame' && get().activeEndgameId) {
+          const drill = ENDGAME_DRILLS.find(d => d.id === get().activeEndgameId);
+          if (drill) {
+            const playerMovesUsed = playerMoves.length;
+            const onPar = playerMovesUsed <= drill.parMoves;
+            const reward = onPar ? drill.reward * 2 : drill.reward;
+            addCoins(reward);
+            setWizardMessage(
+              onPar
+                ? `${drill.icon} Perfect! Completed in ${playerMovesUsed} moves (par ${drill.parMoves}) — bonus 2× gold: ${reward} coins!`
+                : `${drill.icon} Drill complete in ${playerMovesUsed} moves — ${reward} gold earned!`,
+              'excited'
+            );
+          }
+        }
+      } else {
+        setWizardMessage(
+          pickWizardLine('game_lose') || '😔 The Wizard wins this time. Keep practicing!',
+          'sad'
+        );
       }
 
-      // Adaptive Difficulty — record W/L on vs-AI games for the suggestion engine.
+      // Adaptive Difficulty & lifetime record — record W/L on every vs-AI game.
       if (get().mode === 'vs-ai') {
-        const playerWon = move.color === playerColor;
         get().recordAiResult(playerWon ? 'w' : 'l');
       }
 
       set({ phase: 'gameover' });
-    }
-
-    if (chess.isDraw()) {
+    } else if (chess.isDraw()) {
       setWizardMessage(pickWizardLine('draw') || '🤝 A valiant draw! Both armies fought with honour.', 'happy');
       if (get().mode === 'vs-ai') {
         get().recordAiResult('d');
@@ -790,8 +918,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     // ── Time Spell blunder warning trigger ──
-    const isPlayerMove = move.color === playerColor;
-    if (get().mode === 'vs-ai' && isPlayerMove && get().timeSpellsRemaining > 0 && !get().pendingTimeSpell) {
+    if (!chess.isGameOver() && get().mode === 'vs-ai' && isPlayerMove && get().timeSpellsRemaining > 0 && !get().pendingTimeSpell) {
       const nextMoves = chess.moves({ verbose: true }) as Move[];
       const territory = calculateTerritory(chess);
       const PIECE_VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -806,12 +933,8 @@ export const useGameStore = create<GameState>((set, get) => ({
           }
         }
 
-        // 2. Opponent can deliver immediate checkmate.
-        const clone = new Chess(chess.fen());
-        try {
-          clone.move(m.san);
-          if (clone.isCheckmate()) return true;
-        } catch {}
+        // 2. Opponent can deliver immediate checkmate (chess.js SAN already marks mate with '#').
+        if (m.san.endsWith('#')) return true;
 
         return false;
       });
@@ -831,22 +954,27 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   // ── Takeback ──────────────────────────────
   takeback: () => {
-    const { history, moveHistory } = get();
+    const { history, moveHistory, mode, isMultiplayer } = get();
+    if (isMultiplayer || mode === 'opening' || mode === 'puzzle') return;
     if (history.length <= 1) return;
     // Pop the last 2 entries (player's move + AI's move) or just 1 if at start
     const newHistory = history.length > 2 ? history.slice(0, -2) : history.slice(0, -1);
     const newMoveHistory = history.length > 2 ? moveHistory.slice(0, -2) : moveHistory.slice(0, -1);
     const prevFen = newHistory[newHistory.length - 1];
     const chess = new Chess(prevFen);
+    const prevMove = newMoveHistory[newMoveHistory.length - 1] ?? null;
     set({
       chess,
       fen: prevFen,
       history: newHistory,
       moveHistory: newMoveHistory,
+      capturedPieces: deriveCapturedPieces(newMoveHistory),
       selectedSquare: null,
       validMoves: [],
-      lastMove: null,
+      lastMove: prevMove ? { from: prevMove.from as Square, to: prevMove.to as Square } : null,
       aiThinking: false,
+      lastMoveQuality: null,
+      lastMoveMotif: null,
     });
   },
 
@@ -856,7 +984,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     // new local game (e.g. when clicking "Play Again" from a multiplayer room).
     detachMultiplayerListener();
     const chess = new Chess();
-    set({
+    set((state) => ({
       chess,
       fen: chess.fen(),
       history: [chess.fen()],
@@ -882,12 +1010,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       activePuzzleId: null,
       puzzleSolved: false,
       puzzleHintsUsed: 0,
+      lastPuzzleReward: 0,
       activeEndgameId: null,
       endgameMoveCount: 0,
       activeOpeningId: null,
       openingStep: 0,
       suggestedDifficulty: null,
-    });
+      gameVersion: state.gameVersion + 1,
+    }));
   },
 
   // ── Setters ───────────────────────────────
@@ -930,11 +1060,31 @@ export const useGameStore = create<GameState>((set, get) => ({
     // Clean up any prior subscription before creating a new room
     detachMultiplayerListener();
 
-    const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const roomId = generateRoomCode();
     const chess = new Chess();
     const initialFen = chess.fen();
+    const gameRef = ref(rtdb, `games/${roomId}`);
 
-    set({
+    try {
+      await ensureMultiplayerAuth();
+      await setDb(gameRef, {
+        fen: initialFen,
+        turn: 'w',
+        timestamp: Date.now(),
+        status: 'waiting',
+        whiteUid: auth?.currentUser?.uid ?? null,
+      });
+    } catch (err) {
+      console.error('Failed to create multiplayer room:', err);
+      const message =
+        err instanceof Error && /PERMISSION_DENIED/i.test(err.message)
+          ? '⚠️ Multiplayer server rejected the request (Firebase database rules blocked room creation).'
+          : '⚠️ Could not create a multiplayer room. Please check your connection and try again.';
+      get().setWizardMessage(message, 'warning');
+      return null;
+    }
+
+    set((state) => ({
       isMultiplayer: true,
       roomId,
       mode: 'vs-friend',
@@ -944,18 +1094,17 @@ export const useGameStore = create<GameState>((set, get) => ({
       history: [initialFen],
       moveHistory: [],
       capturedPieces: { w: [], b: [] },
+      lastMove: null,
+      selectedSquare: null,
+      validMoves: [],
       phase: 'playing',
+      aiThinking: false,
+      pendingTimeSpell: null,
+      pendingPromotion: null,
       wizardMessage: `Room created! Invite code: ${roomId}`,
       wizardEmotion: 'happy',
-    });
-
-    const gameRef = ref(rtdb, `games/${roomId}`);
-    await setDb(gameRef, {
-      fen: initialFen,
-      turn: 'w',
-      timestamp: Date.now(),
-      status: 'waiting'
-    });
+      gameVersion: state.gameVersion + 1,
+    }));
 
     // Listen for opponent moves and sync history + captured pieces locally.
     onValue(gameRef, (snapshot) => {
@@ -973,34 +1122,79 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     roomId = roomId.toUpperCase();
     const gameRef = ref(rtdb, `games/${roomId}`);
-    const snapshot = await getDb(gameRef);
 
-    if (!snapshot.exists()) {
-      get().setWizardMessage(`Room ${roomId} not found!`, 'sad');
+    let data: (RemoteGameSnapshot & { status?: string; blackUid?: string | null }) | null = null;
+    try {
+      await ensureMultiplayerAuth();
+      const snapshot = await getDb(gameRef);
+      if (!snapshot.exists()) {
+        get().setWizardMessage(`Room ${roomId} not found!`, 'sad');
+        return false;
+      }
+      data = snapshot.val() as RemoteGameSnapshot & { status?: string; blackUid?: string | null };
+    } catch (err) {
+      console.error('Failed to join multiplayer room:', err);
+      const message =
+        err instanceof Error && /PERMISSION_DENIED/i.test(err.message)
+          ? '⚠️ Multiplayer server rejected the request (Firebase database rules blocked access).'
+          : '⚠️ Could not join room. Please check your connection and try again.';
+      get().setWizardMessage(message, 'warning');
       return false;
     }
 
-    const data = snapshot.val();
-    const newChess = new Chess(data.fen);
+    if (!data || !data.fen) {
+      get().setWizardMessage(`Room ${roomId} is corrupted or empty.`, 'sad');
+      return false;
+    }
 
-    set({
+    if (data.status && data.status !== 'waiting') {
+      get().setWizardMessage(`Room ${roomId} is already full or ended!`, 'warning');
+      return false;
+    }
+
+    let newChess: Chess;
+    try {
+      newChess = new Chess(data.fen);
+    } catch {
+      get().setWizardMessage(`Room ${roomId} has an invalid board state.`, 'sad');
+      return false;
+    }
+
+    try {
+      // Mark as joined without clobbering room metadata.
+      await updateDb(gameRef, {
+        status: 'playing',
+        blackUid: auth?.currentUser?.uid ?? null,
+      });
+    } catch (err) {
+      console.error('Failed to mark room as playing:', err);
+      get().setWizardMessage('⚠️ Could not join room (permission denied).', 'warning');
+      return false;
+    }
+
+    set((state) => ({
       isMultiplayer: true,
       roomId,
       mode: 'vs-friend',
       playerColor: 'b', // Joiner is black
       chess: newChess,
-      fen: data.fen,
-      history: [data.fen],
+      fen: data!.fen!,
+      history: [data!.fen!],
       moveHistory: [],
       capturedPieces: { w: [], b: [] },
-      lastMove: data.lastMove || null,
+      lastMove: data!.lastMove
+        ? { from: data!.lastMove.from as Square, to: data!.lastMove.to as Square }
+        : null,
+      selectedSquare: null,
+      validMoves: [],
       phase: 'playing',
+      aiThinking: false,
+      pendingTimeSpell: null,
+      pendingPromotion: null,
       wizardMessage: 'Joined successfully! You are playing as Black.',
-      wizardEmotion: 'excited'
-    });
-
-    // Mark as joined without clobbering room metadata.
-    await updateDb(gameRef, { status: 'playing' });
+      wizardEmotion: 'excited',
+      gameVersion: state.gameVersion + 1,
+    }));
 
     // Listen for moves
     onValue(gameRef, (snapshot) => {
@@ -1014,7 +1208,11 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   leaveMultiplayerRoom: () => {
+    const { roomId } = get();
     detachMultiplayerListener();
+    if (roomId && rtdb) {
+      updateDb(ref(rtdb, `games/${roomId}`), { status: 'closed' }).catch(() => {});
+    }
     set({
       isMultiplayer: false,
       roomId: null,
@@ -1115,7 +1313,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!puzzle) return;
 
     const chess = new Chess(puzzle.fen);
-    set({
+    set((state) => ({
       mode: 'puzzle',
       activePuzzleId: puzzleId,
       chess,
@@ -1135,9 +1333,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       phase: 'playing',
       puzzleSolved: false,
       puzzleHintsUsed: 0,
+      lastPuzzleReward: 0,
       wizardMessage: `Quest: ${puzzle.title}. ${puzzle.description}`,
       wizardEmotion: 'happy',
-    });
+      gameVersion: state.gameVersion + 1,
+    }));
   },
 
   resetActivePuzzle: () => {
@@ -1161,7 +1361,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const drill: EndgameDrill | undefined = ENDGAME_DRILLS.find(d => d.id === endgameId);
     if (!drill) return;
     const chess = new Chess(drill.fen);
-    set({
+    set((state) => ({
       mode: 'endgame',
       activeEndgameId: endgameId,
       activePuzzleId: null,
@@ -1188,7 +1388,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       phase: 'playing',
       wizardMessage: `${drill.icon} ${drill.title}: ${drill.description}`,
       wizardEmotion: 'happy',
-    });
+      gameVersion: state.gameVersion + 1,
+    }));
   },
 
   exitEndgameMode: () => {
@@ -1206,7 +1407,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!opening) return;
     // Openings always start from the standard initial position with the player as White.
     const chess = new Chess();
-    set({
+    set((state) => ({
       mode: 'opening',
       activeOpeningId: openingId,
       openingStep: 0,
@@ -1231,7 +1432,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       phase: 'playing',
       wizardMessage: `📚 Welcome to the ${opening.name}! ${opening.description} Play the suggested moves to learn the opening!`,
       wizardEmotion: 'happy',
-    });
+      gameVersion: state.gameVersion + 1,
+    }));
   },
 
   exitOpeningMode: () => {
@@ -1269,9 +1471,26 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
 
       const newAiRecord = { ...state.aiRecord, [state.difficulty]: updated };
-      const newState = { ...state, aiRecord: newAiRecord, suggestedDifficulty: suggested };
+      const prevLifetime = state.lifetimeAiStats[state.difficulty] ?? { w: 0, l: 0, d: 0 };
+      const newLifetimeStats = {
+        ...state.lifetimeAiStats,
+        [state.difficulty]: {
+          ...prevLifetime,
+          [result]: prevLifetime[result] + 1,
+        },
+      };
+      const newState = {
+        ...state,
+        aiRecord: newAiRecord,
+        lifetimeAiStats: newLifetimeStats,
+        suggestedDifficulty: suggested,
+      };
       saveToLocalStorage(newState);
-      return { aiRecord: newAiRecord, suggestedDifficulty: suggested };
+      return {
+        aiRecord: newAiRecord,
+        lifetimeAiStats: newLifetimeStats,
+        suggestedDifficulty: suggested,
+      };
     });
   },
 
@@ -1304,7 +1523,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   castTimeSpell: () => {
-    const { pendingTimeSpell, timeSpellsRemaining, chess } = get();
+    const { pendingTimeSpell, timeSpellsRemaining, chess, gameVersion } = get();
     if (!pendingTimeSpell || timeSpellsRemaining <= 0) return;
 
     // Immediately lock further interaction: close the modal, mark AI as "thinking" so
@@ -1330,24 +1549,29 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     // 2. Wait 2 seconds, then undo the player's blundered move and restore the board.
     setTimeout(() => {
+      if (get().gameVersion !== gameVersion) return;
       const { history, moveHistory } = get();
       if (history.length > 1) {
         const restoredHistory = history.slice(0, -1);
         const restoredMoveHistory = moveHistory.slice(0, -1);
         const restoredFen = restoredHistory[restoredHistory.length - 1];
         const restoredChess = new Chess(restoredFen);
+        const prevMove = restoredMoveHistory[restoredMoveHistory.length - 1] ?? null;
 
         set({
           chess: restoredChess,
           fen: restoredFen,
           history: restoredHistory,
           moveHistory: restoredMoveHistory,
+          capturedPieces: deriveCapturedPieces(restoredMoveHistory),
           aiThinking: false,
           wizardMessage: `⌛ Timeline Restored! Merlin saved you. Choose a different move!`,
           wizardEmotion: 'happy',
           selectedSquare: null,
           validMoves: [],
-          lastMove: null,
+          lastMove: prevMove ? { from: prevMove.from as Square, to: prevMove.to as Square } : null,
+          lastMoveQuality: null,
+          lastMoveMotif: null,
         });
       } else {
         set({ aiThinking: false });
@@ -1359,7 +1583,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     // The player is brave (or stubborn) — force the AI to actually play the move
     // Merlin warned about, otherwise Stockfish might pick a different reply and the
     // earlier warning would feel like a lie.
-    const { pendingTimeSpell, chess } = get();
+    const { pendingTimeSpell, chess, gameVersion } = get();
     if (!pendingTimeSpell) {
       set({ pendingTimeSpell: null });
       return;
@@ -1369,6 +1593,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     // Tiny delay so the modal animates out before the AI's "punishment" lands.
     setTimeout(() => {
+      if (get().gameVersion !== gameVersion) return;
       const opp = pendingTimeSpell.opponentMove;
       try {
         // Reuse makeMove so badges, captured pieces, history, and game-over all wire up.
@@ -1478,22 +1703,43 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
 
       const moveHistory = chess.history({ verbose: true }) as Move[];
+      // Replay from starting position to rebuild full FEN history for Takeback & CoachReplay.
+      const reconstructedHistory: string[] = [];
+      if (usedPgn) {
+        const replayer = new Chess();
+        reconstructedHistory.push(replayer.fen());
+        for (const mv of moveHistory) {
+          try {
+            replayer.move(mv.san);
+            reconstructedHistory.push(replayer.fen());
+          } catch {
+            break;
+          }
+        }
+      } else {
+        reconstructedHistory.push(chess.fen());
+      }
 
-      set({
+      const normalizedMode: GameMode =
+        entry.mode === 'puzzle' || entry.mode === 'endgame' || entry.mode === 'opening' || entry.mode === 'vs-friend'
+          ? 'vs-ai'
+          : entry.mode;
+
+      set((state) => ({
         chess,
         fen: chess.fen(),
-        history: [chess.fen()],
+        history: reconstructedHistory,
         moveHistory,
         selectedSquare: null,
         validMoves: [],
         lastMove: moveHistory.length
           ? { from: moveHistory[moveHistory.length - 1].from as Square, to: moveHistory[moveHistory.length - 1].to as Square }
           : null,
-        mode: entry.mode,
+        mode: normalizedMode,
         difficulty: entry.difficulty,
         playerColor: entry.playerColor,
         phase: chess.isGameOver() ? 'gameover' : 'playing',
-        capturedPieces: { w: [], b: [] },
+        capturedPieces: deriveCapturedPieces(moveHistory),
         pendingPromotion: null,
         pendingTimeSpell: null,
         aiThinking: false,
@@ -1503,7 +1749,8 @@ export const useGameStore = create<GameState>((set, get) => ({
         puzzleSolved: false,
         activeEndgameId: null,
         activeOpeningId: null,
-      });
+        gameVersion: state.gameVersion + 1,
+      }));
 
       get().setWizardMessage(`📂 Loaded: "${entry.name.slice(0, 40)}"`, 'excited');
       return true;
@@ -1553,6 +1800,18 @@ export const useGameStore = create<GameState>((set, get) => ({
             aiRecord: parsed.aiRecord
               ? { ...state.aiRecord, ...parsed.aiRecord }
               : state.aiRecord,
+            lifetimeAiStats: parsed.lifetimeAiStats
+              ? { ...state.lifetimeAiStats, ...parsed.lifetimeAiStats }
+              : (['squire', 'knight', 'bishop', 'king'] as Difficulty[]).reduce((acc, diff) => {
+                  const arr: ('w' | 'l' | 'd')[] = parsed.aiRecord?.[diff] ?? [];
+                  acc[diff] = {
+                    w: arr.filter(r => r === 'w').length,
+                    l: arr.filter(r => r === 'l').length,
+                    d: arr.filter(r => r === 'd').length,
+                  };
+                  return acc;
+                }, { ...state.lifetimeAiStats }),
+            completedOpenings: parsed.completedOpenings || state.completedOpenings,
             playerProfile: parsed.playerProfile ?? state.playerProfile,
             savedGames: Array.isArray(parsed.savedGames) ? parsed.savedGames : state.savedGames,
           };
