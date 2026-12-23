@@ -5,11 +5,12 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import styles from './AcademyHub.module.css';
 
+const MiniGamesHub = dynamic(() => import('./MiniGamesHub'), { ssr: false });
 const QuestMap = dynamic(() => import('./QuestMap'), { ssr: false });
 const EndgameTrainer = dynamic(() => import('./EndgameTrainer'), { ssr: false });
 const OpeningTrainer = dynamic(() => import('./OpeningTrainer'), { ssr: false });
 
-type AcademyStep = 'learn' | 'quests' | 'endgame' | 'openings';
+type AcademyStep = 'learn' | 'minigames' | 'quests' | 'endgame' | 'openings';
 
 interface AcademyHubProps {
   onEnterArena: () => void;
@@ -44,9 +45,10 @@ export default function AcademyHub({ onEnterArena }: AcademyHubProps) {
 
   const steps: { id: AcademyStep; num: string; icon: string; label: string; sub: string }[] = [
     { id: 'learn', num: '1', icon: '🎓', label: 'Learn Pieces', sub: `${tutorialDone}/${TOTAL_TUTORIAL_LESSONS} done` },
-    { id: 'quests', num: '2', icon: '🗺️', label: 'Tactical Quests', sub: 'Daily 2× gold' },
-    { id: 'endgame', num: '3', icon: '🛡️', label: 'Checkmate Drills', sub: '4 patterns' },
-    { id: 'openings', num: '4', icon: '📚', label: 'Opening Plays', sub: '10 White & Black' },
+    { id: 'minigames', num: '2', icon: '🎮', label: 'Mini-Games', sub: '2 fun modes' },
+    { id: 'quests', num: '3', icon: '🗺️', label: 'Tactical Quests', sub: 'Daily 2× gold' },
+    { id: 'endgame', num: '4', icon: '🛡️', label: 'Checkmate Drills', sub: '4 patterns' },
+    { id: 'openings', num: '5', icon: '📚', label: 'Opening Plays', sub: '10 White & Black' },
   ];
 
   return (
@@ -81,8 +83,8 @@ export default function AcademyHub({ onEnterArena }: AcademyHubProps) {
             <h2 className={styles.learnTitle}>Step 1: Master Every Piece</h2>
             <p className={styles.learnDesc}>
               Brand new to chess? Start here! Learn how the board works, how every piece moves,
-              castling, forks, pins, and how to deliver checkmate across{' '}
-              <strong>{TOTAL_TUTORIAL_LESSONS} interactive lessons</strong>.
+              castling, forks, pins, and checkmate across{' '}
+              <strong>{TOTAL_TUTORIAL_LESSONS} board-first lessons</strong> — 2 quick challenges per piece!
             </p>
             <div className={styles.progressWrap}>
               <div className={styles.progressTrack}>
@@ -105,6 +107,14 @@ export default function AcademyHub({ onEnterArena }: AcademyHubProps) {
               </Link>
               <button
                 type="button"
+                id="btn-academy-open-minigames"
+                className="btn btn-primary"
+                onClick={() => setStep('minigames')}
+              >
+                🎮 Play Mini-Games
+              </button>
+              <button
+                type="button"
                 className="btn btn-ghost"
                 onClick={() => setStep('quests')}
               >
@@ -114,6 +124,7 @@ export default function AcademyHub({ onEnterArena }: AcademyHubProps) {
           </div>
         )}
 
+        {step === 'minigames' && <MiniGamesHub />}
         {step === 'quests' && <QuestMap onAttemptQuest={onEnterArena} />}
         {step === 'endgame' && <EndgameTrainer onEnterDrill={onEnterArena} />}
         {step === 'openings' && <OpeningTrainer onEnterOpening={onEnterArena} />}
