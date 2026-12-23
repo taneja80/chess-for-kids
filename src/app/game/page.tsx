@@ -291,28 +291,35 @@ export default function GamePage() {
           className={activeTab === 'arena' ? styles.tabNavActive : styles.tabNavBtn}
           onClick={() => setActiveTab('arena')}
         >
-          ⚔️ Play
+          <span className={styles.tabIcon}>⚔️</span>
+          <span className={styles.tabLabel}>Play</span>
         </button>
         <button
           id="tab-academy"
           className={activeTab === 'academy' ? styles.tabNavActive : styles.tabNavBtn}
           onClick={() => setActiveTab('academy')}
         >
-          🗺️ Academy
+          <span className={styles.tabIcon}>🗺️</span>
+          <span className={styles.tabLabel}>Academy</span>
         </button>
         <button
           id="tab-shop"
           className={activeTab === 'armoury' ? styles.tabNavActive : styles.tabNavBtn}
           onClick={() => setActiveTab('armoury')}
         >
-          🪙 Shop
+          <span className={styles.tabIcon}>🪙</span>
+          <span className={styles.tabLabel}>Shop</span>
         </button>
         <button
           id="tab-trophy"
           className={activeTab === 'halloffame' ? styles.tabNavActive : styles.tabNavBtn}
           onClick={() => setActiveTab('halloffame')}
         >
-          🏆 Trophy Room
+          <span className={styles.tabIcon}>🏆</span>
+          <span className={styles.tabLabel}>
+            <span className={styles.tabLabelFull}>Trophy Room</span>
+            <span className={styles.tabLabelShort}>Trophies</span>
+          </span>
         </button>
       </nav>
 
