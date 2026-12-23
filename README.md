@@ -1,6 +1,6 @@
-# 🏰 Chess for Kids — Medieval Chess Academy 🧙‍♂️
+# 🏰 Chess Kingdom — Medieval Chess Academy 🧙‍♂️
 
-A gamified, medieval‑themed chess web app built to teach tactical foresight, spatial awareness, and strategic planning to kids aged **8–12**. Battle a real chess engine, solve quests, duel a friend online, and rise through the **Hall of Fame**.
+A gamified, medieval‑themed chess web app built to teach brand‑new beginners aged **10–11** (solo‑first, iPad‑ready, with optional online play against friends). Battle named Stockfish bosses, play mini‑games, complete board‑first lessons, solve quests, and climb the **Hall of Fame**.
 
 🌐 **Live app:** <https://chess-for-kids-one.vercel.app>
 📖 **Player tutorial:** [docs/tutorial/01-getting-started.md](docs/tutorial/01-getting-started.md)
@@ -11,22 +11,22 @@ A gamified, medieval‑themed chess web app built to teach tactical foresight, s
 
 | Category | What's inside |
 |---|---|
-| **Single Player** | Local Stockfish AI (WASM with JS fallback) with 4 difficulty levels — Squire, Knight, Bishop, King |
+| **Boss Ladder (Solo AI)** | Local Stockfish AI (WASM with JS fallback) with smoothed difficulty scaling — **Goblin Scout** (Squire), **Sir Clanks** (Knight), **Lady Frost** (Bishop), and **Shadow King** (King), with defeated crowns, `NEXT` guide, and quotes |
 | **Adaptive Difficulty** | Tracks rolling AI results and suggests stepping up after 3 wins or down after tough losses |
+| **Clean 4‑Tab Navigation** | Decluttered **Play**, **Academy**, **Shop**, and **Trophy Room** tabs with **Play a Friend** & **Saved Games** modals tucked into the header — responsive across iPad Landscape/Portrait, Desktop, and Mobile |
+| **Modern Board UX** | Crisp Staunton SVG pieces, pointer drag‑and‑drop (with iPad touch lift & live `E2 → E4` coordinate badge), uppercase move coordinate pointers, toggleable **`🏷️ Coords`** overlay, and **`🏰 Castle Ready`** castling hint chip + golden target badges |
+| **Wizard Coach & Hints** | Persistent Merlin speech bubble with on‑demand **`💡 Ask Merlin (Hint)`** and **`💡 Show Book Move`** golden arrows, motif detection, blunder warnings, and move‑quality feedback |
+| **5‑Step Academy** | 1. **Learn Pieces** (board‑first 13‑lesson tutorial, 26 challenges) · 2. **Mini‑Games** (**Star Collector** 6 stages & **Pawn Wars** 8v8) · 3. **Tactical Quests** (Daily 2× gold streak) · 4. **Checkmate Drills** (4 patterns) · 5. **Opening Plays** (**10 openings** — 6 White & 4 Black with auto‑flip) |
 | **Multiplayer** | Real‑time online play via Firebase Realtime DB — create or join a 6‑char room code (anonymous auth) |
-| **Wizard Coach** | Merlin narrates your game, warns about blunders, detects tactical motifs, and celebrates great moves |
 | **Time Spells ⏳** | 3 charges per game — rewind a blunder by "peeking into the future" |
-| **Quest Map & Daily Quest 🗺️** | Story‑driven tactical puzzles (Mate in 1, Knight Fork, Pin, Back Rank Mate, Royal Skewer) plus a 2× gold Daily Quest streak |
-| **Endgame & Openings Trainers** | Focused practice drills for classic mating patterns and famous openings |
 | **Coach Replay 📜** | Step through completed or saved games with move‑quality badges and tactical explanations |
 | **Saved Games 💾** | Save and resume up to 50 local games with full PGN move history |
 | **Armoury Shop 🪙** | Spend gold on 4 board themes, 4 wizard skins, and 6 **Knight Avatars** |
-| **Hall of Fame 🏆** | Personal trophy room — equipped avatar, all‑time record vs AI, rank progression, and badge wall |
+| **Hall of Fame 🏆** | Personal trophy room — equipped avatar, all‑time boss record, rank progression, and badge wall |
 | **13 Badges** | First Step, Brave Knight, Dragon Slayer, Castle Builder, Grand Master, Scholar's Sword, and more |
-| **Tutorial Mode 🎓** | 13 interactive lessons covering the board, every piece, values, castling, forks, pins, openings, and checkmate |
-| **Vision Powers** | Territory Map overlay, Golden Shield auras, Red Target crosshairs |
+| **Vision Powers** | 2×2 grid: Danger Alerts (ON by default), Territory Map, Golden Shields, and All‑Square Coords |
 | **Takeback ↩️** | Undo your last move and learn from the mistake |
-| **Installable PWA** | Web app manifest + crown icon, responsive for phone, tablet, and desktop |
+| **Installable PWA** | Web app manifest + crown icon, responsive for phone, iPad, and desktop |
 
 ---
 
@@ -109,14 +109,17 @@ src/
 │   ├── tutorial/page.tsx      # 13 interactive chess lessons
 │   └── components/
 │       ├── HomeActions.tsx    # Client island for Play CTA & Profile on /
-│       ├── ChessBoard.tsx     # Interactive 8x8 board
-│       ├── WizardCoach.tsx    # Merlin character + speech
+│       ├── ChessBoard.tsx     # Interactive 8x8 SVG board with drag-drop & hints
+│       ├── ChessPieceSvg.tsx  # High-contrast Staunton SVG chess pieces
+│       ├── AcademyHub.tsx     # 5-step beginner Academy progression hub
+│       ├── MiniGamesHub.tsx   # Star Collector (6 stages) & Pawn Wars (8v8)
+│       ├── WizardCoach.tsx    # Merlin character + persistent speech + hint button
 │       ├── MultiplayerMenu.tsx
 │       ├── HallOfFame.tsx
 │       ├── ArmouryShop.tsx    # Board themes, wizard skins, knight avatars
 │       ├── QuestMap.tsx       # Puzzle quest selector + Daily Quest
 │       ├── EndgameTrainer.tsx # Endgame mating drills
-│       ├── OpeningTrainer.tsx # Guided famous openings
+│       ├── OpeningTrainer.tsx # 10 White & Black guided openings with filters
 │       ├── CoachReplay.tsx    # Move-by-move game reviewer
 │       ├── SavedGamesPanel.tsx
 │       ├── PlayerProfile.tsx
@@ -126,12 +129,15 @@ src/
 │       ├── CapturedPieces.tsx
 │       ├── GameControls.tsx
 │       ├── PuzzleControls.tsx
-│       └── TutorialBoard.tsx
+│       └── TutorialBoard.tsx  # Interactive 2-challenge board-first trainer
 └── lib/
     ├── gameStore.ts           # Zustand store (game + UI state + persistence)
+    ├── bosses.ts              # Named Boss Ladder metadata & quotes
+    ├── tutorialLessons.ts     # 13 board-first lessons (26 challenges)
+    ├── miniGames.ts           # Star Collector BFS solver & Pawn Wars engine
     ├── gameData.ts            # Quest Map puzzles
     ├── endgameDrills.ts       # Endgame drill positions
-    ├── openings.ts            # Guided opening repertoire
+    ├── openings.ts            # 10 White & Black guided openings
     ├── motifs.ts              # Tactical motif detector (forks, pins, skewers, discoveries)
     ├── moveQuality.ts         # Heuristic move-quality grader
     ├── daily.ts               # UTC-safe Daily Quest & streak helpers
