@@ -209,8 +209,8 @@
   cursor: not-allowed;
 }
 
-/* ── iPad Landscape: full-width speech bubble under avatar ── */
-@media (min-width: 960px) and (max-width: 1180px) {
+/* ── 3-column sidebar viewports (iPad Landscape & Desktop): full-width speech bubble under avatar ── */
+@media (min-width: 960px) {
   .wizardContainer {
     padding: 0.75rem;
   }
