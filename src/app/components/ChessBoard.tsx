@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Square } from 'chess.js';
+import { Move, Square } from 'chess.js';
 import { motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../../lib/gameStore';
@@ -196,6 +196,22 @@ export default function ChessBoard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const territory = useMemo(() => calculateTerritory(chess), [fen]);
 
+  // Identify castling destination squares when the player's King is selected.
+  const castlingSquares = useMemo(() => {
+    const result = new Set<Square>();
+    if (!selectedSquare) return result;
+    const piece = chess.get(selectedSquare);
+    if (!piece || piece.type !== 'k') return result;
+    const moves = chess.moves({ square: selectedSquare, verbose: true }) as Move[];
+    for (const m of moves) {
+      if (m.flags.includes('k') || m.flags.includes('q')) {
+        result.add(m.to as Square);
+      }
+    }
+    return result;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chess, fen, selectedSquare]);
+
   const handleSquareClick = useCallback(
     (square: Square) => {
       if (suppressClickRef.current) return;
@@ -303,9 +319,18 @@ export default function ChessBoard() {
                     <div className={`${styles.heatmapOverlay} ${controlClass}`} aria-hidden="true" />
                   )}
 
-                  {/* Valid move indicator */}
+                  {/* Valid move indicator (golden castle icon for legal castling destinations) */}
                   {isValidMove && (
-                    <div className={piece ? styles.captureRing : styles.validDot} />
+                    castlingSquares.has(square) ? (
+                      <div
+                        className={styles.castleTarget}
+                        title="Castle! Move King 2 squares — Rook jumps over"
+                      >
+                        🏰
+                      </div>
+                    ) : (
+                      <div className={piece ? styles.captureRing : styles.validDot} />
+                    )
                   )}
 
                   {/* Chess piece (crisp Staunton SVG) */}

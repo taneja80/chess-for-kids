@@ -131,7 +131,7 @@
   height: 0;
   border-top: 8px solid transparent;
   border-bottom: 8px solid transparent;
-  border-right: 10px solid rgba(139, 92, 246, 0.6);
+  border-right: 10px solid var(--bubble-color, rgba(139, 92, 246, 0.6));
 }
 
 .bubbleIn {
@@ -207,4 +207,40 @@
 .hintBtn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* ── iPad Landscape: full-width speech bubble under avatar ── */
+@media (min-width: 960px) and (max-width: 1180px) {
+  .wizardContainer {
+    padding: 0.75rem;
+  }
+  .coachRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+  .avatarWrapper {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .avatar {
+    width: 44px;
+    height: 44px;
+  }
+  .avatarEmoji {
+    font-size: 1.5rem;
+  }
+  .bubble {
+    padding: 0.65rem 1.75rem 0.65rem 0.7rem;
+  }
+  .bubbleArrow {
+    left: 16px;
+    top: -9px;
+    transform: none;
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-top: none;
+    border-bottom: 9px solid var(--bubble-color, rgba(139, 92, 246, 0.6));
+  }
 }

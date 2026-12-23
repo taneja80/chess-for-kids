@@ -196,6 +196,7 @@ export interface GameState {
   toggleShields:      () => void;
   toggleDangerAlerts: () => void;
   toggleCoords:       () => void;
+  showCastlingHint:   () => void;
   requestHint:        () => Promise<void>;
   clearHintArrow:     () => void;
   clearRecentBadgeToast: () => void;
@@ -567,6 +568,24 @@ export const useGameStore = create<GameState>((set, get) => ({
     const destinations = moves.map(m => m.to as Square);
     set({ selectedSquare: square, validMoves: destinations });
     playSelect();
+
+    // Teach beginners about castling right when they tap their King while castling is legal.
+    const currentMode = get().mode;
+    if (
+      piece.type === 'k' &&
+      (currentMode === 'vs-ai' || currentMode === 'vs-friend') &&
+      !get().wizardMessage
+    ) {
+      const castlingMoves = moves.filter(m => m.flags.includes('k') || m.flags.includes('q'));
+      if (castlingMoves.length > 0) {
+        const kMove = castlingMoves.find(m => m.flags.includes('k'));
+        const qMove = castlingMoves.find(m => m.flags.includes('q'));
+        const tip = kMove && qMove
+          ? `🏰 Castling is ready! Tap ${kMove.to.toUpperCase()} (kingside) or ${qMove.to.toUpperCase()} (queenside) — your Rook hops over automatically!`
+          : `🏰 Castling is ready! Tap the golden 🏰 square ${(kMove || qMove)!.to.toUpperCase()} — your King slides 2 squares and your Rook hops over!`;
+        get().setWizardMessage(tip, 'happy');
+      }
+    }
   },
 
   // ── Make a move ────────────────────────────
@@ -1604,6 +1623,37 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ showCoords: !get().showCoords });
   },
 
+  showCastlingHint: () => {
+    const { phase, aiThinking, chess, playerColor } = get();
+    if (phase !== 'playing' || aiThinking || chess.turn() !== playerColor || chess.isGameOver()) {
+      return;
+    }
+    const castlingMoves = (chess.moves({ verbose: true }) as Move[]).filter(
+      m => m.flags.includes('k') || m.flags.includes('q')
+    );
+    if (castlingMoves.length === 0) return;
+
+    const kMove = castlingMoves.find(m => m.flags.includes('k'));
+    const qMove = castlingMoves.find(m => m.flags.includes('q'));
+    const preferred = kMove ?? qMove!;
+    const kingSquare = preferred.from as Square;
+    const kingMoves = chess.moves({ square: kingSquare, verbose: true }) as Move[];
+    const isKingside = preferred.flags.includes('k');
+
+    const wizardMessage = kMove && qMove
+      ? `🏰 Castling is ready! Move your King 2 squares to ${kMove.to.toUpperCase()} (kingside) or ${qMove.to.toUpperCase()} (queenside) — your Rook jumps over automatically!`
+      : `🏰 Castling is ready! Move your King 2 squares from ${preferred.from.toUpperCase()} to ${preferred.to.toUpperCase()} (${isKingside ? 'kingside' : 'queenside'}) — your Rook jumps over to guard him!`;
+
+    set({
+      selectedSquare: kingSquare,
+      validMoves: kingMoves.map(m => m.to as Square),
+      hintArrow: { from: kingSquare, to: preferred.to as Square },
+      wizardMessage,
+      wizardEmotion: 'happy',
+    });
+    playSelect();
+  },
+
   clearHintArrow: () => {
     set({ hintArrow: null });
   },
@@ -1706,16 +1756,18 @@ export const useGameStore = create<GameState>((set, get) => ({
         } else if (tmp.isCheck()) {
           reason = 'puts the enemy King in check!';
         } else if (mv.flags.includes('k') || mv.flags.includes('q')) {
-          reason = 'castling keeps your King safe in a fortress!';
-        } else if (mv.captured) {
-          const capName = PIECE_NAMES[mv.captured] ?? 'piece';
-          reason = `captures the enemy ${capName}!`;
-        } else if (CENTER.has(mv.to)) {
-          reason = 'fights for the important center of the board!';
-        } else if ((mv.piece === 'n' || mv.piece === 'b') && (mv.from[1] === '1' || mv.from[1] === '8')) {
-          reason = 'brings another piece into the battle!';
+          message = `💡 Castle! Move your King 2 squares from ${from.toUpperCase()} to ${to.toUpperCase()} (${mv.flags.includes('k') ? 'kingside O-O' : 'queenside O-O-O'}) — your Rook hops over to keep your King safe!`;
+        } else {
+          if (mv.captured) {
+            const capName = PIECE_NAMES[mv.captured] ?? 'piece';
+            reason = `captures the enemy ${capName}!`;
+          } else if (CENTER.has(mv.to)) {
+            reason = 'fights for the important center of the board!';
+          } else if ((mv.piece === 'n' || mv.piece === 'b') && (mv.from[1] === '1' || mv.from[1] === '8')) {
+            reason = 'brings another piece into the battle!';
+          }
+          message = `💡 Move your ${pieceName} from ${from.toUpperCase()} to ${to.toUpperCase()} — ${reason}`;
         }
-        message = `💡 Move your ${pieceName} from ${from.toUpperCase()} to ${to.toUpperCase()} — ${reason}`;
       }
     } catch {
       /* fall back to basic hint message */

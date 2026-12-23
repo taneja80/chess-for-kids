@@ -120,7 +120,10 @@ export default function WizardCoach() {
             className={[styles.bubble, styles.bubbleIn].join(' ')}
             style={{ borderColor: cfg.color }}
           >
-            <div className={styles.bubbleArrow} style={{ borderRightColor: cfg.color }} />
+            <div
+              className={styles.bubbleArrow}
+              style={{ '--bubble-color': cfg.color } as React.CSSProperties}
+            />
             <p className={styles.bubbleText}>{wizardMessage}</p>
             <button
               className={styles.dismissBtn}
